@@ -86,6 +86,7 @@ impl AppCore {
             chime: None,
             quiet_exempt: None,
             start_timer,
+            transient: false,
         };
         let seeds = [
             draft(
@@ -166,6 +167,24 @@ impl AppCore {
             &tz,
         );
         serde_json::to_value(snap).unwrap_or(serde_json::Value::Null)
+    }
+
+    /// One item wherever it is, including a one-off timer no list shows any more.
+    pub fn item_json(&self, id: &str) -> Option<serde_json::Value> {
+        let (now, tz) = (self.now(), self.tz());
+        let engine = self.engine();
+        let snap = snapshot::build(
+            engine.state(),
+            engine.scheduler(),
+            engine.device_id(),
+            now,
+            &tz,
+        );
+        let view = [snap.items, snap.archived, snap.retired]
+            .into_iter()
+            .flatten()
+            .find(|view| view.item.id == id)?;
+        serde_json::to_value(view).ok()
     }
 
     pub fn local_settings(&self) -> LocalSettings {

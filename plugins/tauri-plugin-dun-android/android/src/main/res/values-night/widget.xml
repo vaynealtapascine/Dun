@@ -3,11 +3,11 @@
         <item name="android:colorAccent">@color/widget_accent</item>
         <item name="android:windowBackground">@color/widget_surface</item>
     </style>
-    <color name="widget_surface">#182c37</color>
-    <color name="widget_border">#37505d</color>
-    <color name="widget_ink">#eef4f5</color>
-    <color name="widget_muted">#b0c1ca</color>
-    <color name="widget_accent">#7fc5cc</color>
-    <color name="widget_accent_text">#112831</color>
-    <color name="widget_secondary">#243c49</color>
+    <color name="widget_surface">#232120</color>
+    <color name="widget_border">#403c39</color>
+    <color name="widget_ink">#f1ece6</color>
+    <color name="widget_muted">#b9b2ab</color>
+    <color name="widget_accent">#eb984f</color>
+    <color name="widget_accent_text">#241805</color>
+    <color name="widget_secondary">#3d3936</color>
 </resources>

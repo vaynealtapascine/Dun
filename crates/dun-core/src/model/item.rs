@@ -52,6 +52,8 @@ pub struct Item {
     pub completion: Completion,
     pub snooze: Option<Snooze>,
     pub deleted: bool,
+    /// A timer started without setting one up: it isn't kept afterwards.
+    pub transient: bool,
 }
 
 impl Item {
@@ -70,7 +72,14 @@ impl Item {
             completion: Completion::default(),
             snooze: None,
             deleted: false,
+            transient: false,
         }
+    }
+
+    /// A one-off that is over: finished, stopped or dismissed. It stays in the
+    /// store so an undo can bring it back, but no list shows it.
+    pub fn retired(&self) -> bool {
+        self.transient && (self.deleted || self.timer == TimerState::Idle)
     }
 
     pub fn kind(&self) -> ItemKind {

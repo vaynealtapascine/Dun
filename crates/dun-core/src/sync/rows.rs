@@ -50,6 +50,9 @@ pub mod field {
     pub const COMPLETION: &str = "completion";
     pub const SNOOZE: &str = "snooze";
     pub const DELETED: &str = "deleted";
+    /// A one-off timer. Builds before 1.6 store and pass it on, and show the
+    /// timer as an ordinary one.
+    pub const TRANSIENT: &str = "transient";
 
     pub const NAME: &str = "name";
     pub const COLOR: &str = "color";

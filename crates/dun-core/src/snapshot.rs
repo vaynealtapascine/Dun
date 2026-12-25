@@ -58,6 +58,10 @@ pub struct Snapshot<'a> {
     pub device_id: &'a str,
     pub items: Vec<ItemView<'a>>,
     pub archived: Vec<ItemView<'a>>,
+    /// One-off timers that are over. No list shows them, so they stay out of
+    /// what the UI receives.
+    #[serde(skip)]
+    pub retired: Vec<ItemView<'a>>,
     pub tags: Vec<&'a Tag>,
     pub presets: Vec<&'a Preset>,
     pub countdowns: Vec<&'a Countdown>,
@@ -72,7 +76,7 @@ pub fn build<'a>(
     now: Timestamp,
     tz: &TimeZone,
 ) -> Snapshot<'a> {
-    let (archived, items) = state
+    let (retired, kept): (Vec<_>, Vec<_>) = state
         .items
         .values()
         .map(|item| {
@@ -107,7 +111,8 @@ pub fn build<'a>(
                 ring,
             }
         })
-        .partition(|view| view.item.deleted);
+        .partition(|view| view.item.retired());
+    let (archived, items) = kept.into_iter().partition(|view| view.item.deleted);
 
     Snapshot {
         now,
@@ -115,6 +120,7 @@ pub fn build<'a>(
         device_id,
         items,
         archived,
+        retired,
         tags: state.tags.values().filter(|t| !t.deleted).collect(),
         presets: state.presets.values().filter(|p| !p.deleted).collect(),
         countdowns: state
@@ -151,6 +157,7 @@ mod tests {
             chime: None,
             quiet_exempt: None,
             start_timer: false,
+            transient: false,
         };
         let now_id = e.create_item(t0, draft("Now", t0)).unwrap();
         let later_id = e
@@ -191,5 +198,51 @@ mod tests {
         let snap = build(e.state(), e.scheduler(), e.device_id(), t0, &tz);
         assert!(snap.archived.is_empty());
         assert!(snap.items.iter().any(|i| i.item.id == now_id));
+    }
+
+    #[test]
+    fn one_off_timers_leave_every_list_once_over_and_undo_brings_them_back() {
+        let tz = TimeZone::UTC;
+        let t0 = resolve(date(2026, 9, 16).at(9, 0, 0, 0), &tz);
+        let mut e = Engine::open_in_memory_as("pc").unwrap();
+        let id = e
+            .create_item(
+                t0,
+                ItemDraft {
+                    title: "5m timer".into(),
+                    notes: String::new(),
+                    tag: None,
+                    schedule: Schedule::Timer {
+                        duration_ms: 5 * MINUTE,
+                    },
+                    nag: None,
+                    chime: None,
+                    quiet_exempt: None,
+                    start_timer: true,
+                    transient: true,
+                },
+            )
+            .unwrap();
+        // (listed, archived, retired)
+        let counts = |e: &Engine, now| {
+            let s = build(e.state(), e.scheduler(), e.device_id(), now, &tz);
+            (s.items.len(), s.archived.len(), s.retired.len())
+        };
+        assert_eq!(counts(&e, t0), (1, 0, 0));
+        e.pause_timer(t0.plus(MINUTE), &id).unwrap();
+        assert_eq!(counts(&e, t0), (1, 0, 0), "a paused one-off isn't over");
+        e.resume_timer(t0.plus(MINUTE), &id).unwrap();
+
+        let rang = t0.plus(6 * MINUTE);
+        e.done(rang, &tz, &id, None).unwrap();
+        assert_eq!(counts(&e, rang), (0, 0, 1));
+        let entry = e.history(Some(&id), None, 1).unwrap()[0].id.clone();
+        e.undo(rang, &entry).unwrap();
+        assert_eq!(counts(&e, rang), (1, 0, 0));
+
+        e.set_deleted(rang, &id, true).unwrap();
+        assert_eq!(counts(&e, rang), (0, 0, 1), "never clutters the archive");
+        e.set_deleted(rang, &id, false).unwrap();
+        assert_eq!(counts(&e, rang), (1, 0, 0));
     }
 }

@@ -1,22 +1,35 @@
-# Source Sans 3 font origins
+# Font origins
 
-These unmodified static WOFF2 font files are self-hosted by Dun for consistent offline rendering.
+Self-hosted for the same rendering everywhere, offline. The files are Google
+Fonts' own subsets, unmodified.
 
-- Family: Source Sans 3
-- Styles: normal 400 (Regular), 600 (Semibold), 700 (Bold)
-- Designer: Paul D. Hunt, Adobe
-- Copyright: Copyright 2010-2022 Adobe, with Reserved Font Name 'Source'.
-- License: SIL Open Font License 1.1; the complete copyright notice and license are in SourceSans3-OFL.md.
-- Official source: https://github.com/adobe-fonts/source-sans/tree/ed1808970eb3c7301c9a523bee26473ba0bb62fa/WOFF2/TTF
-- Release: 3.052R
-- Source commit: ed1808970eb3c7301c9a523bee26473ba0bb62fa
-- Retrieved: 2026-10-01
-- No font modification, subsetting, or format conversion was performed.
-- Verified WOFF2 signature: `wOF2` for all three files; static weights 400, 600, and 700; no variable axes.
-- Default lining figures are tabular: all ten digits have equal advance widths at each weight (497, 513, and 528 units respectively, on a 1000-unit em). The countdown retains CSS `font-variant-numeric: lining-nums tabular-nums` for semantic intent and fallback fonts.
+| File | Family | Axes | Covers |
+|---|---|---|---|
+| GoogleSansFlex-latin.woff2 | Google Sans Flex v28 | weight 400–1000, width 25–151, roundness 0–100 | Latin |
+| GoogleSansFlex-latin-ext.woff2 | Google Sans Flex v28 | the same | Extended Latin |
+| Roboto-latin.woff2 | Roboto v51 | weight 400–700 | Latin |
+| NotoEmoji-0…10.woff2 | Noto Emoji v65 | weight 700 | All emoji, in eleven pieces |
+
+- Source: the Google Fonts CSS API (fonts.googleapis.com/css2).
+- License: SIL Open Font License 1.1, in GoogleSansFlex-OFL.txt, Roboto-OFL.txt and
+  NotoEmoji-OFL.txt, from `ofl/googlesansflex`, `ofl/roboto` and `ofl/notoemoji` in github.com/google/fonts.
 
 ## SHA-256
-- SourceSans3-Regular.woff2: 53492fb3a0def77354f166a55d09b63a10855e91c206c7620a81cf56e97f8ec3
-- SourceSans3-Semibold.woff2: 47b9b661b9f395fe7f0d0e119637fba5c8dad97bde3df60066fd24229c0792f4
-- SourceSans3-Bold.woff2: 8d35c6d40e750a4ee23bbbba2bd604ad098d172907369b43281507e16b8e2e7a
-- SourceSans3-OFL.md: 89ad2c4f66dd29127527493e729c31e731f111cf10faf5774c3db9275ed0c22c
+
+- GoogleSansFlex-latin.woff2: d5136a210487a73c906776a41d0a123fb06179ad2cb181fa962e9df68a9ec6ae
+- GoogleSansFlex-latin-ext.woff2: 1509f2371c53ab4906229f5489bfeb72803dc368f0c558f714281e7743a0f538
+- Roboto-latin.woff2: 1404ca348bd75ef836f4dd8b6f2cc719458642d1237c368296b2fc652dca47dc
+- GoogleSansFlex-OFL.txt: fc13d69f63e36d284b6e383d4d1463d8ad404f0aa065e57cf961252d51063137
+- Roboto-OFL.txt: 061402327a96aadb0bfb694a960ed289ecd38d383e396243831ab81feb109c41
+- NotoEmoji-0.woff2: 61fc270fff92caa8b8aa92e5d6656c323236e62bcc64127db148907f5c662386
+- NotoEmoji-1.woff2: 9f63bee9979f880fa548fe05884f322473aa1e4ee3177a3e8d6e0c28505f31fa
+- NotoEmoji-2.woff2: 240ca4fc8e7c651721b015be65608be8ead27688a23c7884b011b79fc668dfc7
+- NotoEmoji-3.woff2: 255cd64c2c1572ba3b25a4124aa4e6164229f0771c5683623eea305b81a30b75
+- NotoEmoji-4.woff2: d0634a4b96d30aa01c527cbe79f8dd6b4f7a920ddc612a1080c30701f4879755
+- NotoEmoji-5.woff2: e04b2df43a2ddd4d226ff1091a0aec5188f57926469fc72fbc70f57989fa2201
+- NotoEmoji-6.woff2: b96d4c0b215c45f384897fccb83bc50e8623a57faa41df430989cf6aa9e36728
+- NotoEmoji-7.woff2: 3016e27b4ff1048c06a831c5a862f4162dbf69c9e66e3cd965d459e6cefc8240
+- NotoEmoji-8.woff2: 4fc69f4cec4940d9d886f9f2780cb5364a8f076b3b2f2e35a0801d21d81c137a
+- NotoEmoji-9.woff2: 66ecfa0558668e840adcf89516c3bcd24df4a43ebaeeb127ab872929ada7eeac
+- NotoEmoji-10.woff2: cd96d82ce1fda1b2a1a9e639a289708ac9eb64d35512c1e68388d4f5c76d53ed
+- NotoEmoji-OFL.txt: 500bb1ccf43df7bbb522112f9133a52b16e1c35e809632f5d8609b179152de5b

@@ -3,8 +3,9 @@
   import type { PairingView, SyncStatus } from "../lib/api/types";
   import { api } from "../lib/api/commands";
   import { app } from "../lib/stores/app.svelte";
-  import Icon from "../lib/components/Icon.svelte";
+  import Hero from "../lib/components/Hero.svelte";
   import Modal from "../lib/components/Modal.svelte";
+  import Row from "../lib/components/Row.svelte";
 
   let { open = $bindable(false), status }: { open?: boolean; status: SyncStatus | null } = $props();
 
@@ -54,136 +55,35 @@
 
 <Modal bind:open title="Pair a device">
   {#if justPaired}
-    <div class="done">
-      <p class="big">Paired with {status?.peers.at(-1)?.name ?? "your device"}.</p>
-      <p class="muted">Reminders, timers and settings will keep in step whenever both are on the same network.</p>
-    </div>
+    <Hero icon="check" title={status?.peers.at(-1)?.name ?? "Paired"} note="Paired" tone="ok" />
   {:else if pairing}
-    <ol class="steps">
-      <li>Open Dun on your phone and tap <strong>Pair with a PC</strong>.</li>
-      <li>Scan this code, or type the six digits.</li>
-    </ol>
-    <p class="muted another">
-      Another PC? In its <strong>Settings → Sync</strong>, choose <strong>Join another PC</strong> and paste the link
-      under “Can't scan?”.
-    </p>
-
     <div class="qr" class:expired>
       <!-- Generated locally by Dun, not user content. -->
       {@html pairing.qrSvg}
     </div>
-
-    <div class="code" class:expired>{pairing.code.slice(0, 3)} {pairing.code.slice(3)}</div>
-
-    <p class="muted timing">
-      {#if expired}
-        This code has expired.
-      {:else}
-        Expires in {Math.floor(secondsLeft / 60)}:{String(secondsLeft % 60).padStart(2, "0")} · {pairing.triesLeft} tries left
-      {/if}
+    <div class="code digits" class:expired>{pairing.code.slice(0, 3)} {pairing.code.slice(3)}</div>
+    <p class="timing">
+      {#if expired}Expired{:else}{Math.floor(secondsLeft / 60)}:{String(secondsLeft % 60).padStart(2, "0")}{pairing.triesLeft < 5 ? ` · ${pairing.triesLeft} tries left` : ""}{/if}
     </p>
-
-    {#if status && status.addrs.length > 0}
-      <p class="muted addrs">This PC: {status.addrs.join(" · ")}</p>
-    {/if}
-
-    <details>
-      <summary>Can't scan?</summary>
-      <p class="muted">Paste this into the phone's pairing screen, or another PC's Join dialog:</p>
-      <div class="link">
-        <code>{pairing.uri}</code>
-        <button class="btn" onclick={copyLink}>{copied ? "Copied" : "Copy"}</button>
-      </div>
-    </details>
+    <div class="rows">
+      <Row icon={copied ? "check" : "link"} title={copied ? "Copied" : "Copy link"} note="Paste it in Dun on the other device: Settings › Sync" onclick={copyLink} disabled={expired} />
+    </div>
   {:else if error}
     <p class="error" role="alert">{error}</p>
-  {:else}
-    <p class="muted">Getting a code…</p>
   {/if}
 
   {#snippet footer()}
-    {#if justPaired}
-      <button class="btn btn-primary" onclick={close}>Done</button>
-    {:else}
-      <button class="btn" onclick={close}>Cancel</button>
-      {#if expired}
-        <button class="btn btn-primary" onclick={start}><Icon name="reset" size={15} /> New code</button>
-      {/if}
-    {/if}
+    {#if expired}<button class="btn btn-primary btn-large grow" onclick={start}>New code</button>
+    {:else}<button class="btn btn-large grow" class:btn-primary={justPaired} onclick={close}>{justPaired ? "Done" : "Cancel"}</button>{/if}
   {/snippet}
 </Modal>
 
 <style>
-  .steps {
-    margin: 0;
-    padding-left: 1.2rem;
-    display: grid;
-    gap: 0.2rem;
-  }
-  .qr {
-    display: grid;
-    place-items: center;
-    padding: 0.6rem;
-    background: #fff;
-    border-radius: var(--radius);
-    border: 1px solid var(--border);
-  }
-  .qr :global(svg) {
-    width: min(240px, 60vw);
-    height: auto;
-    display: block;
-  }
-  .expired {
-    opacity: 0.35;
-  }
-  .code {
-    text-align: center;
-    font-size: 2rem;
-    font-weight: 700;
-    letter-spacing: 0.12em;
-    font-variant-numeric: tabular-nums;
-  }
-  .another {
-    margin: 0;
-    font-size: 0.85rem;
-  }
-  .timing,
-  .addrs {
-    margin: 0;
-    text-align: center;
-    font-size: 0.85rem;
-  }
-  details summary {
-    cursor: pointer;
-    font-size: 0.9rem;
-  }
-  .link {
-    display: flex;
-    gap: 0.4rem;
-    align-items: center;
-    margin-top: 0.3rem;
-  }
-  .link code {
-    flex: 1;
-    min-width: 0;
-    padding: 0.4rem 0.6rem;
-    border-radius: var(--radius-sm);
-    background: var(--bg-sunken);
-    font-size: 0.75rem;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .done {
-    text-align: center;
-    padding: 1rem 0;
-  }
-  .big {
-    font-size: 1.1rem;
-    font-weight: 600;
-    margin: 0 0 0.3rem;
-  }
-  .error {
-    color: var(--ringing);
-  }
+  .qr { display: grid; place-items: center; padding: 1.5rem; border-radius: var(--radius-card); background: #fff3dd; }
+  .qr :global(svg) { display: block; width: min(12.5rem, 34vh); height: auto; border-radius: 6px; }
+  .expired { opacity: 0.35; }
+  .code { text-align: center; font-size: 2.5rem; }
+  .timing { margin: -0.6rem 0 0; text-align: center; font-size: 0.875rem; color: var(--fg-muted); font-variant-numeric: tabular-nums; }
+  .grow { flex: 1; }
+  .error { margin: 0; color: var(--ringing); }
 </style>

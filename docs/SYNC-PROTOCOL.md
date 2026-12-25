@@ -156,6 +156,10 @@ because "newest wins" is the wrong answer for them:
 | `item.created` | first writer wins | Two devices creating the same id would otherwise flip-flop. |
 | `deleted` | last writer wins, tombstones kept forever | A resurrected item is worse than a kept tombstone. |
 
+A one-off timer carries `item.transient: true`, last writer wins. It is left out
+of every list once it is idle or deleted, and giving it a name clears the flag.
+Older builds don't know the field: they list such a timer like any other.
+
 History rows are append-only and unioned by id.
 
 Countdowns are registers on the `setting` entity with the id

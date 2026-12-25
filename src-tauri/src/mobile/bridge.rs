@@ -362,6 +362,7 @@ mod tests {
             chime: None,
             quiet_exempt: None,
             start_timer: true,
+            transient: false,
         }
     }
 
@@ -375,6 +376,7 @@ mod tests {
             chime: None,
             quiet_exempt: None,
             start_timer: false,
+            transient: false,
         }
     }
 

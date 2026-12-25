@@ -232,6 +232,11 @@ impl Engine {
         self.apply(now, change).map(|_| ())
     }
 
+    pub fn add_time(&mut self, now: Timestamp, id: &str, ms: i64) -> Result<()> {
+        let change = actions::add_time(&self.state, now, id, ms)?;
+        self.apply(now, change).map(|_| ())
+    }
+
     pub fn reset_timer(&mut self, now: Timestamp, id: &str) -> Result<()> {
         let change = actions::reset_timer(&self.state, id)?;
         self.apply(now, change).map(|_| ())

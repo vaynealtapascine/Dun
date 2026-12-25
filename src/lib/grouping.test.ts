@@ -20,6 +20,7 @@ function item(id: string, status: StatusView, extra: Partial<ItemView> = {}): It
     completion: { through: null, doneAt: null, gen: 0 },
     snooze: null,
     deleted: false,
+    transient: false,
     kind: "reminder",
     quietExempt: false,
     status,
@@ -57,8 +58,7 @@ describe("groupReminders", () => {
     );
     expect(groups.map((g) => [g.key, g.items.map((i) => i.id)])).toEqual([
       ["ringing", ["ringing-old", "ringing-new"]],
-      ["overdue", ["held", "snoozed"]],
-      ["today", ["today-soon", "today-late"]],
+      ["today", ["held", "snoozed", "today-soon", "today-late"]],
       ["tomorrow", ["tomorrow"]],
       ["later", ["later"]],
     ]);

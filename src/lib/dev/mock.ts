@@ -28,6 +28,7 @@ export function installMockBackend() {
     completion: { through: null, doneAt: null, gen: 0 },
     snooze: null,
     deleted: false,
+    transient: false,
     kind: "reminder",
     quietExempt: false,
     status,
@@ -178,6 +179,14 @@ export function installMockBackend() {
     publicNetworks: [],
   };
 
+  const setupStatus = { notifications: true, exactAlarms: false, batteryUnrestricted: false, dndAccess: true, alarmVolume: true };
+  const wants = new URLSearchParams(typeof location === "undefined" ? "" : location.search).get("phone");
+  const phone = {
+    paired: wants !== "unpaired", pcName: wants === "unpaired" ? null : "STUDIO-PC", lastSeenAt: now - 2 * MIN, addrs: ["192.168.1.10"],
+    chime: { kind: "bundled", id: "bell" } as LocalSettings["chime"], skewMs: null,
+    update: wants === "update" ? { version: "1.6.0", size: 14_200_000, sha256: "" } : null,
+  };
+
   const history: HistoryRow[] = [
     { id: "h1", itemId: "stretch", kind: "done", occurrence: now - 20 * 60 * MIN, at: now - 19 * 60 * MIN, snoozeCount: 1, title: "Stretch", refId: null, prevCompletion: null, device: "phone" },
     { id: "h2", itemId: "rent", kind: "done", occurrence: now - 2 * 86_400_000, at: now - 2 * 86_400_000 + 7 * MIN, snoozeCount: 0, title: "Water plants", refId: null, prevCompletion: null, device: "preview" },
@@ -263,7 +272,18 @@ export function installMockBackend() {
     return changed;
   }
 
+  /** One-offs that are over: out of every list, but still there to undo. */
+  let retired: ItemView[] = [];
+  function retire() {
+    const all = [...snapshot.items, ...(snapshot.archived ?? []), ...retired];
+    const over = (i: ItemView) => i.transient && (i.deleted || i.timer.state === "idle");
+    retired = all.filter(over);
+    snapshot.items = all.filter((i) => !i.deleted && !over(i));
+    snapshot.archived = all.filter((i) => i.deleted && !over(i));
+  }
+
   function publish() {
+    retire();
     evaluate();
     void emit("state-changed", copy(snapshot));
   }
@@ -281,6 +301,7 @@ export function installMockBackend() {
       kind,
       notes: draft.notes,
       tag: draft.tag,
+      transient: draft.transient ?? false,
       schedule: copy(draft.schedule),
       nag: copy(draft.nag ?? snapshot.settings.nagDefault),
       chime: copy(draft.chime),
@@ -344,7 +365,38 @@ export function installMockBackend() {
       case "import_sound":
         return { kind: "custom", sha256: "abc123", name: "My alarm" };
       case "sync_status":
-        return sync;
+      case "sync_now":
+        return wants === null ? sync : copy(phone);
+      case "save_tag": {
+        const tag = { id: (a.id as string | null) ?? nextId(), name: String(a.name), color: String(a.color), order: Number(a.order), deleted: false };
+        snapshot.tags = [...snapshot.tags.filter((t) => t.id !== tag.id), tag].sort((x, y) => x.order - y.order);
+        publish();
+        return tag.id;
+      }
+      case "delete_tag":
+        snapshot.tags = snapshot.tags.filter((t) => t.id !== a.id);
+        publish();
+        return null;
+      // The phone's own commands, for previewing its pages with `?phone`.
+      case "setup_status":
+        return setupStatus;
+      case "open_setting":
+        Object.assign(setupStatus, { exactAlarms: true, batteryUnrestricted: true });
+        return null;
+      case "set_chime":
+        phone.chime = a.chime as LocalSettings["chime"];
+        return null;
+      case "pair_with_pc":
+        if (!String(a.invite).startsWith("dun://pair?")) throw new Error("That doesn't look like a Dun pairing code");
+        Object.assign(phone, { paired: true, pcName: "STUDIO-PC", lastSeenAt: Date.now() });
+        return "STUDIO-PC";
+      case "forget_pc":
+        Object.assign(phone, { paired: false, pcName: null, lastSeenAt: null });
+        return null;
+      case "share_picture":
+      case "set_full_screen":
+      case "leave_app":
+        return null;
       case "sync_set_enabled":
         sync.enabled = a.enabled as boolean;
         sync.listening = sync.enabled;
@@ -404,6 +456,9 @@ export function installMockBackend() {
           item.timer = { state: "paused", remainingMs: item.timer.endAt - t };
         } else if (a.action === "resume" && item.timer.state === "paused") {
           item.timer = { state: "running", endAt: t + Math.max(0, item.timer.remainingMs) };
+        } else if (a.action === "addMinute") {
+          if (item.timer.state === "running" && item.timer.endAt > t) item.timer.endAt += MIN;
+          if (item.timer.state === "paused") item.timer.remainingMs += MIN;
         } else if (a.action === "reset") item.timer = { state: "idle" };
         publish();
         return null;
@@ -423,6 +478,18 @@ export function installMockBackend() {
         publish();
         return null;
       }
+      case "undo": {
+        const entry = history.find((row) => row.id === a.historyId);
+        const item = [...snapshot.items, ...retired].find((i) => i.id === entry?.itemId);
+        if (!entry || entry.kind !== "done" || !item) throw new Error("only a completion can be undone");
+        item.completion = { ...(entry.prevCompletion ?? { through: null, doneAt: null, gen: 0 }), gen: item.completion.gen + 1 };
+        if (item.schedule?.kind === "timer" && item.timer.state === "idle" && entry.occurrence != null) {
+          item.timer = { state: "running", endAt: entry.occurrence };
+        }
+        history.unshift({ ...entry, id: nextId(), kind: "undo", at: Date.now(), refId: entry.id, prevCompletion: null });
+        publish();
+        return null;
+      }
       case "snooze":
         evaluate();
         snooze(live(a.id), Number(a.minutes), a.occurrence);
@@ -434,19 +501,18 @@ export function installMockBackend() {
         publish();
         return null;
       case "delete_item": {
-        const all = [...snapshot.items, ...(snapshot.archived ?? [])];
+        const all = [...snapshot.items, ...(snapshot.archived ?? []), ...retired];
         const item = all.find((i) => i.id === a.id);
         if (!item) throw new Error("Item not found.");
         item.deleted = a.deleted as boolean;
         item.ring = null;
-        snapshot.items = all.filter((i) => !i.deleted);
-        snapshot.archived = all.filter((i) => i.deleted);
         publish();
         return null;
       }
       case "update_item": {
         const item = live(a.id);
         const draft = a.draft as ItemDraft;
+        if (item.title !== draft.title.trim()) item.transient = false;
         Object.assign(item, { title: draft.title.trim(), notes: draft.notes, tag: draft.tag, schedule: copy(draft.schedule),
           nag: copy(draft.nag ?? item.nag), chime: copy(draft.chime), quietExemptOverride: draft.quietExempt,
           quietExempt: draft.quietExempt ?? draft.schedule.kind === "timer" });

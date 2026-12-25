@@ -151,6 +151,39 @@ describe("browser timer preview", () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 
+  it("adds a minute to a running or paused timer", async () => {
+    const id = await api.createItem(draft(10_000));
+    await api.timer(id, "addMinute");
+    expect((await item(id)).timer).toEqual({ state: "running", endAt: start + 70_000 });
+    await api.timer(id, "pause");
+    await api.timer(id, "addMinute");
+    expect((await item(id)).timer).toEqual({ state: "paused", remainingMs: 130_000 });
+  });
+
+  it("clears a finished one-off out of every list, until undone", async () => {
+    const id = await api.createItem(draft(5000, { transient: true }));
+    await vi.advanceTimersByTimeAsync(5000);
+    await api.done(id, start + 5000);
+    const after = await api.snapshot();
+    expect([...after.items, ...(after.archived ?? [])].some((i) => i.id === id)).toBe(false);
+    const [row] = await api.history(id);
+    await api.undo(row!.id);
+    expect((await item(id)).status.kind).toBe("due");
+
+    await api.deleteItem(id);
+    const gone = await api.snapshot();
+    expect([...gone.items, ...(gone.archived ?? [])].some((i) => i.id === id)).toBe(false);
+    await api.deleteItem(id, false);
+    expect((await item(id)).transient).toBe(true);
+  });
+
+  it("keeps a one-off once it has a name", async () => {
+    const id = await api.createItem(draft(60_000, { transient: true }));
+    await api.updateItem(id, draft(60_000, { title: "Rice" }));
+    await api.timer(id, "reset");
+    expect(await item(id)).toMatchObject({ title: "Rice", transient: false, timer: { state: "idle" } });
+  });
+
   it("serializes nested reactive proxies at the IPC boundary", async () => {
     const localEvents: LocalSettings[] = [];
     const unlisten = await listen<LocalSettings>("local-settings-changed", (event) => localEvents.push(event.payload));

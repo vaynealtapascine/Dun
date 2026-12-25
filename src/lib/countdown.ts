@@ -1,4 +1,5 @@
 import type { Countdown, CountdownDisplay, CountdownDraft, CountUnit } from "./api/types";
+import { ordinal } from "./format";
 import { addDays, addMonths } from "./reminderCountdown";
 
 /** Largest first. */
@@ -33,7 +34,7 @@ export const DEFAULT_DISPLAY: CountdownDisplay = {
 };
 
 export function emptyDraft(today: string): CountdownDraft {
-  return { title: "", notes: "", date: today, time: null, repeat: "none", direction: "auto", display: { ...DEFAULT_DISPLAY }, pinned: false };
+  return { title: "", notes: "", date: today, time: null, repeat: "none", direction: "auto", display: { ...DEFAULT_DISPLAY, longUnits: false }, pinned: false };
 }
 
 export function unitLabel(unit: CountUnit, value: number, long: boolean): string {
@@ -212,4 +213,37 @@ export function sortCountdowns(list: Countdown[], now: number): { countdown: Cou
       const diff = a.reading.target.getTime() - b.reading.target.getTime();
       return (a.reading.mode === "until" ? diff : -diff) || a.countdown.title.localeCompare(b.countdown.title);
     });
+}
+
+/** "Mum's birthday" on its 66th round is "Mum's 66th birthday". */
+export function countedTitle(c: Countdown, reading: CountReading): string {
+  if (!c.display.showOrdinal || c.repeat === "none" || reading.index <= 0) return c.title;
+  const nth = ordinal(reading.index);
+  const event = /\b(birthday|anniversary)\b/i;
+  return event.test(c.title) ? c.title.replace(event, `${nth} $1`) : `${c.title} · ${nth}`;
+}
+
+/** On the day itself, unless that day is being counted as day 1. */
+export function isToday(c: Countdown, reading: CountReading): boolean {
+  return reading.isNow && !(reading.mode === "since" && c.display.countFirstDay);
+}
+
+/** "Sat, Feb 13 2027", or "since …" when counting up; empty if the date is hidden. */
+export function dateCaption(c: Countdown, reading: CountReading, now: number): string {
+  if (!c.display.showDate) return "";
+  const t = reading.target;
+  const day = t.toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" });
+  const date = t.getFullYear() === new Date(now).getFullYear() ? day : `${day} ${t.getFullYear()}`;
+  const full = c.time ? `${date} · ${t.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })}` : date;
+  return reading.mode === "since" && !isToday(c, reading) ? `since ${full}` : full;
+}
+
+/** How many shapes stand for the wait: days, or hours, weeks or months when days won't do. */
+export function tally(reading: CountReading, now: number): number {
+  const target = reading.target.getTime();
+  const midnight = (ms: number) => { const d = new Date(ms); return Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()); };
+  const days = Math.abs(midnight(target) - midnight(now)) / 86_400_000;
+  if (days < 1) return Math.max(1, Math.ceil(Math.abs(target - now) / 3_600_000));
+  if (days <= 1100) return days;
+  return days <= 7700 ? Math.floor(days / 7) : Math.floor(days / 30.44);
 }

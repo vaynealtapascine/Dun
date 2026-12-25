@@ -1,175 +1,134 @@
 <script lang="ts">
   import type { Countdown } from "../api/types";
-  import { type CountReading, readingText, unitLabel, visibleParts } from "../countdown";
-  import { ordinal } from "../format";
+  import { inkOn } from "../color";
+  import { type CountReading, countedTitle, dateCaption, isToday, readingText, unitLabel, visibleParts } from "../countdown";
+  import { DIGIT_HEIGHT, fitLine, widthsOf } from "../fit";
+  import { app } from "../stores/app.svelte";
+  import Cookie from "./Cookie.svelte";
+  import CountdownIcon from "./CountdownIcon.svelte";
   import Icon from "./Icon.svelte";
 
-  let { countdown, reading, onedit }: { countdown: Countdown; reading: CountReading; onedit?: (c: Countdown) => void } = $props();
+  let { countdown, reading, onshow, onedit }: {
+    countdown: Countdown;
+    reading: CountReading;
+    onshow?: (c: Countdown) => void;
+    onedit?: (c: Countdown) => void;
+  } = $props();
 
   const d = $derived(countdown.display);
   const parts = $derived(visibleParts(reading.parts));
-  /** On the day itself, unless it's being counted as day 1. */
-  const today = $derived(reading.isNow && !(reading.mode === "since" && d.countFirstDay));
-  const showOrdinal = $derived(d.showOrdinal && countdown.repeat !== "none" && reading.index > 0);
+  const today = $derived(isToday(countdown, reading));
+  const title = $derived(countedTitle(countdown, reading));
+  const caption = $derived(dateCaption(countdown, reading, app.now));
   const progress = $derived(d.showProgress ? reading.progress : null);
-  const totalText = $derived(reading.total?.started ? readingText(reading.total.parts, d.longUnits) : "Not started yet");
-  const totalCaption = $derived(reading.total && d.showDate
-    ? `Total since ${reading.total.start.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })}${countdown.time ? `, ${reading.total.start.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })}` : ""}`
-    : "Total duration");
+  const total = $derived(reading.total ? (reading.total.started ? readingText(reading.total.parts, d.longUnits) : "Not started") : null);
 
-  /** Dark or light ink, whichever reads better on the chosen banner color. */
-  function inkOn(hex: string): string {
-    const full = hex.length === 4 ? hex.replace(/^#(.)(.)(.)$/, "#$1$1$2$2$3$3") : hex;
-    const [r, g, b] = [1, 3, 5].map((i) => {
-      const c = parseInt(full.slice(i, i + 2), 16) / 255;
-      return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
-    }) as [number, number, number];
-    return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.4 ? "#10202a" : "#ffffff";
-  }
+  const spoken = $derived([
+    `${title}: ${today ? "today" : `${readingText(reading.parts, true)} ${reading.mode === "until" ? "to go" : "so far"}`}`,
+    caption,
+    reading.total?.started ? `${readingText(reading.total.parts, true)} in total` : "",
+  ].filter(Boolean).join(". "));
 
-  const dateText = $derived.by(() => {
-    const t = reading.target;
-    const sameYear = t.getFullYear() === new Date().getFullYear();
-    const date = t.toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric", year: sameYear ? undefined : "numeric" });
-    return countdown.time ? `${date}, ${t.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })}` : date;
+  // ---- the reading narrows its letters before it shrinks ----
+  let room = $state(0);
+  let fonts = $state(0);
+  $effect(() => { void document.fonts.load('800 16px "Google Sans Flex"').then(() => (fonts += 1)); });
+  const UNIT = 0.44;
+  /** Too many units to sit beside the name. */
+  const stacked = $derived(d.size !== "large" && !today && parts.length > 3);
+  const most = $derived(d.size === "large" ? 64 : d.size === "medium" ? (stacked ? 40 : 48) : stacked ? 26 : 32);
+  const fit = $derived.by(() => {
+    void fonts;
+    // Small words beside big numbers, or everything one size: "3d 8h".
+    const pieces: [string, number][] = today ? [["Today", 1]]
+      : d.longUnits ? parts.flatMap((p): [string, number][] => [[String(p.value), 1], [unitLabel(p.unit, p.value, true), UNIT]])
+      : [[parts.map((p) => `${p.value}${unitLabel(p.unit, p.value, false)}`).join(" "), 1]];
+    const gaps = d.longUnits && !today ? parts.length * 0.12 + (parts.length - 1) * 0.22 : 0;
+    const all = pieces.map(([text, scale]) => widthsOf(text).map((w) => ({ stretch: w.stretch, width: w.width * scale })));
+    const widths = all[0]!.map((w, i) => ({ stretch: w.stretch, width: all.reduce((sum, x) => sum + x[i]!.width, gaps) }));
+    const next = fitLine(widths, Math.max(60, room - 2), most * DIGIT_HEIGHT);
+    return { size: next.size, stretch: Math.min(d.size === "large" ? 103 : stacked ? 90 : 60, next.stretch) };
   });
-
-  const caption = $derived.by(() => {
-    if (today) return d.showDate ? `Today · ${dateText}` : "Today";
-    if (reading.mode === "until") return d.showDate ? `until ${dateText}` : "to go";
-    if (reading.flipped || countdown.direction === "until") return d.showDate ? `ago · ${dateText}` : "ago";
-    return d.showDate ? `since ${dateText}` : "so far";
-  });
-
-  const spoken = $derived(`${countdown.title}: ${today ? "today" : `${readingText(reading.parts, true)} ${caption}`}${reading.total ? `. ${totalCaption}: ${reading.total.started ? readingText(reading.total.parts, true) : "Not started yet"}` : ""}`);
 </script>
 
 <button
-  class="countdown {d.size} {d.fill}"
-  class:wide={!today && parts.length > 3}
+  class="countdown {d.size} {d.fill}" class:stacked
   style:--cd={d.color ?? undefined}
   style:--cd-ink={d.color ? inkOn(d.color) : undefined}
   aria-label={spoken}
-  onclick={() => onedit?.(countdown)}
+  onclick={() => (onshow ?? onedit)?.(countdown)}
+  oncontextmenu={onedit ? (e) => { e.preventDefault(); onedit(countdown); } : undefined}
 >
-  {#if d.icon}<span class="icon" aria-hidden="true">{d.icon}</span>{/if}
-  <span class="head">
-    <span class="title">
-      {#if countdown.pinned}<span class="pin"><Icon name="pin" size={14} /></span>{/if}
-      <span class="name">{countdown.title}</span>
-      {#if showOrdinal}<span class="ordinal">{ordinal(reading.index)}</span>{/if}
+  {#if d.size === "large"}<span class="shape"><Cookie points={10} /></span>{/if}
+  <span class="top">
+    {#if d.icon}<span class="icon"><CountdownIcon icon={d.icon} /></span>{/if}
+    <span class="head">
+      <span class="name title-font">{title}</span>
+      {#if d.size !== "compact"}
+        {#if caption}<span class="caption">{caption}</span>{/if}
+        {#if countdown.notes && d.size === "large"}<span class="caption notes">{countdown.notes}</span>{/if}
+      {/if}
     </span>
-    {#if d.size !== "compact"}
-      <span class="caption">{caption}</span>
-      {#if countdown.notes && d.size === "large"}<span class="notes">{countdown.notes}</span>{/if}
-    {/if}
+    {#if countdown.pinned && d.size === "large"}<span class="pin"><Icon name="pinFill" size={22} /></span>{/if}
   </span>
-  <span class="reading" aria-hidden="true">
-    {#if today}
-      <span class="part"><span class="num">Today</span></span>
-    {:else}
-      {#each parts as p (p.unit)}
-        <span class="part"><span class="num">{p.value}</span><span class="unit" class:short={!d.longUnits}>{unitLabel(p.unit, p.value, d.longUnits)}</span></span>
-      {/each}
-      {#if d.size === "compact"}<span class="unit tail">{reading.mode === "until" ? "left" : "ago"}</span>{/if}
-    {/if}
-  </span>
-  {#if reading.total}
-    <span class="total" aria-hidden="true">
-      <span class="total-caption">{totalCaption}</span>
-      <span class="total-reading">{totalText}</span>
+  <span class="reading digits" aria-hidden="true" bind:clientWidth={room} style:height="{most * 0.9}px" style:font-size="{fit.size}px" style:font-stretch="{fit.stretch}%">
+    <span class="line">
+      {#if today}Today
+      {:else if d.longUnits}{#each parts as p (p.unit)}<span class="part">{p.value}<small>{unitLabel(p.unit, p.value, true)}</small></span>{/each}
+      {:else}{parts.map((p) => `${p.value}${unitLabel(p.unit, p.value, false)}`).join(" ")}{/if}
     </span>
-  {/if}
-  {#if progress !== null}
-    <span class="progress" aria-hidden="true"><span style:width="{progress * 100}%"></span></span>
-  {/if}
+  </span>
+  {#if total}<span class="total">{total} in total</span>{/if}
+  {#if progress !== null}<span class="progress" aria-hidden="true"><span style:width="{progress * 100}%"></span></span>{/if}
 </button>
 
 <style>
   .countdown {
-    --cd: var(--accent);
-    --cd-ink: var(--accent-fg);
-    position: relative;
-    display: grid;
-    grid-template-columns: auto 1fr auto;
-    align-items: center;
-    gap: 0.25rem 0.75rem;
-    width: 100%;
-    min-width: 0;
-    overflow: hidden;
-    border: 1px solid transparent;
-    border-radius: var(--radius);
-    color: var(--fg);
-    font: inherit;
-    text-align: left;
-    cursor: pointer;
+    --cd: var(--accent); --cd-ink: var(--accent-fg); --mark: var(--cd-ink);
+    position: relative; isolation: isolate; display: grid; width: 100%; min-width: 0; overflow: hidden; padding: 0; border: 0;
+    color: var(--ink-here); font: inherit; text-align: left; cursor: pointer;
     transition: transform var(--dur-fast) var(--ease-out), filter var(--dur-fast) ease-out;
   }
   .countdown:active { transform: scale(0.985); }
+  .countdown:focus-visible { outline-offset: -4px; }
   @media (hover: hover) { .countdown:hover { filter: brightness(0.97); } }
-  .countdown:not(:has(.icon)) { grid-template-columns: 1fr auto; }
 
-  /* Fills */
-  .solid { background: var(--cd); color: var(--cd-ink); }
-  .soft { background: color-mix(in srgb, var(--cd) 15%, var(--bg-raised)); border-color: color-mix(in srgb, var(--cd) 35%, var(--border)); }
-  .outline { background: var(--bg-raised); border: 2px solid var(--cd); }
-  .soft .num, .outline .num, .soft .ordinal, .outline .ordinal { color: color-mix(in srgb, var(--cd) 78%, var(--fg)); }
+  .solid { --ink-here: var(--cd-ink); background: var(--cd); }
+  .soft, .outline { --ink-here: var(--fg); --mark: color-mix(in srgb, var(--cd) 78%, var(--fg)); }
+  .soft { background: color-mix(in srgb, var(--cd) 24%, var(--bg-raised)); }
+  .outline { background: var(--bg-raised); box-shadow: inset 0 0 0 2px var(--cd); }
 
-  .head { display: grid; min-width: 0; gap: 0.1rem; }
-  .title { display: flex; align-items: center; gap: 0.35rem; min-width: 0; font-weight: 700; }
-  .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .pin { display: inline-flex; flex: none; opacity: 0.75; }
-  .ordinal { flex: none; padding: 0 0.35rem; border-radius: 4px; border: 1px solid currentColor; font-size: 0.75em; font-weight: 700; opacity: 0.85; }
-  .caption, .notes { font-size: 0.85rem; opacity: 0.8; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .notes { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; }
-  .icon { display: grid; place-items: center; line-height: 1; }
+  .top { display: flex; align-items: center; gap: 0.75rem; min-width: 0; }
+  .icon, .reading { color: var(--mark); }
+  .head { display: grid; flex: 1; min-width: 0; gap: 0.1rem; }
+  .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 1.2; }
+  .caption { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.8125rem; line-height: 1.3; }
+  .pin { align-self: start; display: grid; }
+  .reading { display: flex; align-items: center; min-width: 0; }
+  .line { display: inline-flex; align-items: baseline; gap: 0.22em; white-space: pre; }
+  .part { display: inline-flex; align-items: baseline; gap: 0.12em; }
+  small { font-size: 0.44em; font-weight: 700; }
+  .total { font-size: 0.8125rem; }
 
-  .reading { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: baseline; min-width: 0; gap: 0 0.5rem; font-variant-numeric: lining-nums tabular-nums; }
-  .part { display: inline-flex; align-items: baseline; gap: 0.2rem; white-space: nowrap; }
-  .num { font-weight: 700; letter-spacing: -0.025em; line-height: 1; }
-  .unit { font-size: 0.85rem; opacity: 0.8; }
-  .unit.short { margin-left: -0.15rem; }
-  .total { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: baseline; min-width: 0; gap: 0.15rem 0.6rem; padding-top: 0.35rem; border-top: 1px solid color-mix(in srgb, currentColor 25%, transparent); }
-  .total-caption { font-size: 0.8rem; }
-  .total-reading { min-width: 0; font-size: 0.95rem; font-weight: 600; font-variant-numeric: lining-nums tabular-nums; }
-  .compact .total { padding-top: 0.25rem; }
-  .compact:has(.total) { padding-bottom: 0.65rem; }
+  .large { align-content: space-between; gap: 0.75rem; min-height: 12.875rem; padding: 1.25rem 1.375rem 1.375rem; border-radius: var(--radius-card); }
+  .large .icon { font-size: 1.9rem; }
+  .large .name { font-size: 1.3125rem; }
+  .shape { position: absolute; z-index: -1; top: -3.6rem; right: -2.6rem; width: 13.125rem; height: 13.125rem; color: var(--mark); opacity: 0.16; }
 
-  /* Sizes */
-  .large { grid-template-columns: auto 1fr; padding: 1rem 1.1rem 1.1rem; gap: 0.5rem 0.9rem; }
-  .large:not(:has(.icon)) { grid-template-columns: 1fr; }
-  .large .icon { font-size: 2.4rem; }
-  .large .title { font-size: 1.25rem; }
-  .large .reading { grid-column: 1 / -1; justify-content: flex-start; gap: 0 0.9rem; }
-  .large .num { font-size: clamp(2.8rem, 12vw, 4rem); }
-  .large .unit { font-size: 1rem; }
+  .medium { grid-template-columns: minmax(0, 1fr) minmax(0, 46%); align-items: center; gap: 0.25rem 0.75rem; min-height: 7rem; padding: 0.9rem 1.25rem; border-radius: 28px; }
+  .medium .icon { font-size: 1.4rem; }
+  .medium .name { font-size: 1.125rem; white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; }
+  .medium .reading, .compact .reading { justify-content: flex-end; }
 
-  .medium { padding: 0.7rem 0.9rem; }
-  .medium .icon { font-size: 1.75rem; }
-  .medium .num { font-size: 2rem; }
+  .compact { grid-template-columns: minmax(0, 1fr) minmax(0, 46%); align-items: center; gap: 0 0.75rem; min-height: 4.125rem; padding: 0.4rem 1.25rem; border-radius: 1.375rem; }
+  .compact .icon { font-size: 1.25rem; }
+  .compact .name { font-size: 1.125rem; }
 
-  /* Many units need the full width; the numbers move under the title. */
-  .medium.wide { grid-template-columns: auto 1fr; }
-  .medium.wide:not(:has(.icon)) { grid-template-columns: 1fr; }
-  .medium.wide .reading { grid-column: 1 / -1; justify-content: flex-start; }
-  .medium.wide .num { font-size: 1.75rem; }
-
-  .compact { padding: 0.45rem 0.8rem; min-height: var(--hit); }
-  .compact.wide { grid-template-columns: auto minmax(0, 1fr); }
-  .compact.wide:not(:has(.icon)) { grid-template-columns: minmax(0, 1fr); }
-  .compact.wide .reading { grid-column: 1 / -1; justify-content: flex-start; }
-  .compact .icon { font-size: 1.2rem; }
-  .compact .num { font-size: 1.1rem; }
-  .compact .tail { margin-left: -0.2rem; }
-
-  .progress { grid-column: 1 / -1; display: block; height: 4px; margin-top: 0.3rem; border-radius: 2px; background: color-mix(in srgb, currentColor 18%, transparent); overflow: hidden; }
-  .progress span { display: block; height: 100%; background: currentColor; opacity: 0.7; }
-  .soft .progress span, .outline .progress span { background: var(--cd); opacity: 1; }
-  .compact .progress { position: absolute; left: 0; right: 0; bottom: 0; margin: 0; height: 3px; border-radius: 0; }
-
-  @media (max-width: 380px) {
-    .medium { grid-template-columns: auto 1fr; }
-    .medium:not(:has(.icon)) { grid-template-columns: 1fr; }
-    .medium .reading { grid-column: 1 / -1; justify-content: flex-start; }
-  }
+  .stacked { grid-template-columns: minmax(0, 1fr); padding-block: 0.8rem; }
+  .stacked .reading { justify-content: flex-start; }
+  .medium .total, .compact .total, .progress { grid-column: 1 / -1; }
+  .compact .total { padding-bottom: 0.35rem; }
+  .progress { display: block; height: 6px; border-radius: 3px; background: color-mix(in srgb, var(--mark) 25%, transparent); overflow: hidden; }
+  .progress span { display: block; height: 100%; border-radius: 3px; background: var(--mark); }
+  .compact .progress { position: absolute; left: 1.25rem; right: 1.25rem; bottom: 0.3rem; height: 3px; }
 </style>

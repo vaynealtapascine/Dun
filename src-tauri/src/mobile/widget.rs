@@ -144,6 +144,7 @@ mod tests {
             chime: None,
             quiet_exempt: None,
             start_timer,
+            transient: false,
         };
         let id = e
             .create_item(now, draft(Schedule::OneOff { due: now }, false))

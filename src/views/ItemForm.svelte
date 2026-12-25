@@ -2,15 +2,19 @@
   import { untrack } from "svelte";
   import type { ChimeOption, ChimeRef, ItemDraft, ItemView, Nag, RepeatMode, Rule, Schedule } from "../lib/api/types";
   import { api } from "../lib/api/commands";
-  import { fromLocalInput, joinDuration, roundUpMinutes, splitDuration, toDateInput, toLocalInput } from "../lib/dates";
-  import { relative } from "../lib/format";
-  import { timerName } from "../lib/duration";
-  import { isPhone } from "../lib/platform";
+  import { fromLocalInput, roundUpMinutes, toDateInput, toLocalInput } from "../lib/dates";
+    import { timerName } from "../lib/duration";
+  import { reveal } from "../lib/motion";
+  import { isPhone, phoneLayout } from "../lib/platform";
   import { app } from "../lib/stores/app.svelte";
+  import DurationInput from "../lib/components/DurationInput.svelte";
   import Icon from "../lib/components/Icon.svelte";
   import Modal from "../lib/components/Modal.svelte";
+  import NagSwitch from "../lib/components/NagSwitch.svelte";
   import RepeatEditor from "../lib/components/RepeatEditor.svelte";
+  import Row from "../lib/components/Row.svelte";
   import SourceLink from "../lib/components/SourceLink.svelte";
+  import TagDot from "../lib/components/TagDot.svelte";
 
   type Kind = "once" | "repeat" | "timer";
 
@@ -27,7 +31,6 @@
     prefill?: Partial<ItemDraft> | null;
   } = $props();
 
-  const NAG_INTERVALS = [1, 2, 3, 5, 10, 15, 30, 60];
   const PHONE_CHIMES: ChimeOption[] = ["bell", "rise", "pulse", "soft"].map((id) => ({
     chime: { kind: "bundled", id },
     label: id[0]!.toUpperCase() + id.slice(1),
@@ -42,15 +45,14 @@
   let startDate = $state("");
   let startAt = $state("");
   let mode = $state<RepeatMode>("fromSchedule");
-  let durH = $state(0);
-  let durM = $state(10);
-  let durS = $state(0);
+  let durationMs = $state<number | null>(10 * 60_000);
   let startTimer = $state(true);
-  let nagOn = $state(true);
-  let nagInterval = $state(1);
+  let nag = $state<Nag>({ mode: "repeat", intervalMin: 1 });
   let chime = $state<ChimeRef | null>(null);
   let quietExempt = $state<boolean | null>(null);
   let chimes = $state<ChimeOption[]>([]);
+  let more = $state(false);
+  let writing = $state(false);
   let busy = $state(false);
   let error = $state<string | null>(null);
 
@@ -66,9 +68,7 @@
     else api.chimes().then((c) => (chimes = c)).catch(() => {});
     const now = app.now;
     const pre = item ? null : prefill;
-    const nag: Nag = item?.nag ?? pre?.nag ?? app.snapshot?.settings.nagDefault ?? { mode: "repeat", intervalMin: 1 };
-    nagOn = nag.mode === "repeat";
-    nagInterval = nag.mode === "repeat" ? nag.intervalMin : 1;
+    nag = item?.nag ?? pre?.nag ?? app.snapshot?.settings.nagDefault ?? { mode: "repeat", intervalMin: 1 };
     title = item?.title ?? pre?.title ?? "";
     notes = item?.notes ?? pre?.notes ?? "";
     tag = item?.tag ?? pre?.tag ?? null;
@@ -80,7 +80,7 @@
     mode = "fromSchedule";
     rule = { kind: "daily", every: 1, times: ["09:00:00"] };
     startTimer = pre?.startTimer ?? true;
-    ({ h: durH, m: durM, s: durS } = splitDuration(10 * 60_000));
+    durationMs = 10 * 60_000;
 
     const s = item?.schedule ?? pre?.schedule;
     kind = s ? (s.kind === "oneOff" ? "once" : s.kind === "recurring" ? "repeat" : "timer") : initialKind;
@@ -91,11 +91,18 @@
       startDate = s.recurrence.start.slice(0, 10);
       startAt = s.recurrence.start.slice(0, 16);
     }
-    if (s?.kind === "timer") ({ h: durH, m: durM, s: durS } = splitDuration(s.durationMs));
+    if (s?.kind === "timer") durationMs = s.durationMs;
+    offerTimer = !item && kind === "timer";
+    // A repeat has enough to say already; the rest waits behind one row.
+    more = !!item || kind !== "repeat";
+    writing = !!notes;
   }
+  /** Timers have their own button; they're offered here only when one was asked for. */
+  let offerTimer = $state(false);
 
   const exemptDefault = $derived(kind === "timer");
   const dueMs = $derived(fromLocalInput(due));
+  const [dueDate, dueTime] = $derived(due.split("T") as [string, string]);
 
   function buildSchedule(): Schedule | string {
     if (kind === "once") {
@@ -103,8 +110,7 @@
       return { kind: "oneOff", due: dueMs };
     }
     if (kind === "timer") {
-      const durationMs = joinDuration(durH, durM, durS);
-      if (!Number.isFinite(durationMs) || durationMs < 1000 || [durH, durM, durS].some((v) => v < 0)) return "Set a valid timer duration.";
+      if (durationMs === null || durationMs < 1000) return "Set a valid timer duration.";
       return { kind: "timer", durationMs };
     }
     const start = rule.kind === "interval" ? `${startAt.slice(0, 16)}:00` : `${startDate}T00:00:00`;
@@ -120,15 +126,15 @@
       return;
     }
     if (!title.trim() && kind !== "timer") {
-      error = "Give it a title.";
+      error = "Give it a name.";
       return;
     }
     const draft: ItemDraft = {
-      title: title.trim() || timerName(joinDuration(durH, durM, durS)),
+      title: title.trim() || timerName(durationMs ?? 0),
       notes,
       tag,
       schedule,
-      nag: nagOn ? { mode: "repeat", intervalMin: nagInterval } : { mode: "once" },
+      nag: $state.snapshot(nag),
       chime,
       quietExempt,
       startTimer: kind === "timer" && !item && startTimer,
@@ -153,172 +159,91 @@
   const chimeKey = (c: ChimeRef | null) => (c == null ? "" : c.kind === "bundled" ? `b:${c.id}` : `c:${c.sha256}`);
 </script>
 
-<Modal bind:open title={item ? "Edit" : "New"}>
+<Modal bind:open title={item ? "Edit" : kind === "timer" ? "New timer" : "New reminder"} bare>
   {#if !item}
     <div class="segmented" role="group" aria-label="Kind">
-      <button type="button" aria-pressed={kind === "once"} onclick={() => (kind = "once")}>Reminder</button>
+      {#if offerTimer}<button type="button" aria-pressed={kind === "timer"} onclick={() => (kind = "timer")}>Timer</button>{/if}
+      <button type="button" aria-pressed={kind === "once"} onclick={() => (kind = "once")}>Once</button>
       <button type="button" aria-pressed={kind === "repeat"} onclick={() => (kind = "repeat")}>Repeating</button>
-      <button type="button" aria-pressed={kind === "timer"} onclick={() => (kind = "timer")}>Timer</button>
     </div>
   {/if}
 
-  <label class="field">
-    <span>Title {kind === "timer" ? "(optional)" : ""}</span>
-    <!-- svelte-ignore a11y_autofocus -->
-    <input
-      class="input"
-      bind:value={title}
-      placeholder={kind === "timer" ? timerName(joinDuration(durH, durM, durS)) : "Pay rent"}
-      autofocus={!isPhone}
-      onkeydown={(e) => e.key === "Enter" && save()}
-    />
-  </label>
+  {#if kind === "timer"}<DurationInput bind:value={durationMs} onenter={save} />{/if}
+
+  <!-- svelte-ignore a11y_autofocus -->
+  <input class="name-field" aria-label="Name" placeholder={kind === "timer" ? timerName(durationMs ?? 0) : "Name"} bind:value={title}
+    autofocus={!phoneLayout} oninput={() => (error = null)} onkeydown={(e) => e.key === "Enter" && save()} />
 
   {#if kind === "once"}
-    <label class="field">
-      <span>When {#if dueMs}<em class="muted">({relative(dueMs, app.now)})</em>{/if}</span>
-      <input class="input" type="datetime-local" bind:value={due} />
-    </label>
+    <div class="pair">
+      <label class="icon-field"><Icon name="event" size={22} /><span class="sr-only">Date</span><input type="date" value={dueDate} onchange={(e) => (due = `${e.currentTarget.value}T${dueTime ?? "09:00"}`)} /></label>
+      <label class="icon-field"><Icon name="clock" size={22} /><span class="sr-only">Time</span><input type="time" value={dueTime} onchange={(e) => (due = `${dueDate}T${e.currentTarget.value}`)} /></label>
+    </div>
   {:else if kind === "repeat"}
     <RepeatEditor bind:rule />
-    {#if rule.kind === "interval"}
-      <label class="field">
-        <span>Starting</span>
-        <input class="input" type="datetime-local" bind:value={startAt} />
-      </label>
-    {:else}
-      <label class="field">
-        <span>Starting</span>
-        <input class="input" type="date" bind:value={startDate} />
-      </label>
-    {/if}
-    <div class="segmented" role="group" aria-label="Repeat counting">
+    <div class="segmented" role="group" aria-label="Count the next one">
       <button type="button" aria-pressed={mode === "fromSchedule"} onclick={() => (mode = "fromSchedule")}>On schedule</button>
       <button type="button" aria-pressed={mode === "afterCompletion"} onclick={() => (mode = "afterCompletion")}>After I finish</button>
     </div>
+  {/if}
+
+  {#if !more}
+    <div class="rows"><Row icon="tune" title="More" onclick={() => (more = true)} /></div>
   {:else}
-    <div class="field">
-      <span>Duration</span>
-      <div class="duration">
-        <label><input class="input" type="number" min="0" max="999" bind:value={durH} /> h</label>
-        <label><input class="input" type="number" min="0" max="59" bind:value={durM} /> m</label>
-        <label><input class="input" type="number" min="0" max="59" bind:value={durS} /> s</label>
-      </div>
-    </div>
-    {#if !item}
-      <label class="switch"><span>Start now</span><input type="checkbox" bind:checked={startTimer} /></label>
-    {/if}
-  {/if}
-
-  <div class="group">
-    <label class="switch">
-      <span>Keep nagging until done</span>
-      <input type="checkbox" bind:checked={nagOn} />
-    </label>
-    {#if nagOn}
-      <label class="field">
-        <span>Every</span>
-        <select class="input" bind:value={nagInterval}>
-          {#each NAG_INTERVALS as m (m)}
-            <option value={m}>{m === 1 ? "minute" : `${m} minutes`}</option>
-          {/each}
-        </select>
-      </label>
-    {/if}
-    <label class="switch">
-      <span>Ring during quiet hours</span>
-      <input
-        type="checkbox"
-        checked={quietExempt ?? exemptDefault}
-        onchange={(e) => (quietExempt = e.currentTarget.checked === exemptDefault ? null : e.currentTarget.checked)}
-      />
-    </label>
-    <div class="field">
-      <span>Sound</span>
-      <div class="inline">
-        <select
-          class="input"
-          value={chimeKey(chime)}
-          onchange={(e) => (chime = chimes.find((c) => chimeKey(c.chime) === e.currentTarget.value)?.chime ?? null)}
-        >
-          <option value="">Default</option>
-          {#each chimes as c (chimeKey(c.chime))}
-            <option value={chimeKey(c.chime)}>{c.label}</option>
-          {/each}
-        </select>
-        {#if !isPhone}
-          <button type="button" class="icon-btn" aria-label="Play sound" onclick={() => api.playChime(chime)}>
-            <Icon name="play" size={16} />
-          </button>
-        {/if}
-      </div>
-    </div>
-  </div>
-
-  {#if (app.snapshot?.tags.length ?? 0) > 0}
-    <label class="field">
-      <span>Tag</span>
-      <select class="input" bind:value={tag}>
-        <option value={null}>None</option>
+    {#if (app.snapshot?.tags.length ?? 0) > 0}
+      <div class="chip-set" role="group" aria-label="Tag">
         {#each app.snapshot?.tags ?? [] as t (t.id)}
-          <option value={t.id}>{t.name}</option>
+          <button type="button" class="chip" aria-pressed={tag === t.id} onclick={() => (tag = tag === t.id ? null : t.id)}>
+            {#if tag === t.id}<Icon name="check" size={18} />{:else}<TagDot color={t.color} />{/if}{t.name}
+          </button>
         {/each}
-      </select>
-    </label>
-  {/if}
+      </div>
+    {/if}
 
-  <label class="field">
-    <span>Notes</span>
-    <textarea class="input" bind:value={notes} rows="2"></textarea>
-  </label>
-  <SourceLink {notes} />
+    <div class="rows">
+      {#if kind === "timer" && !item}<Row icon="play" title="Start now" checked={startTimer} onchange={(on) => (startTimer = on)} />{/if}
+      {#if kind === "repeat"}
+        <label class="row">
+          <span class="row-icon"><Icon name="event" size="1.375rem" /></span><span class="row-title">Starting</span>
+          {#if rule.kind === "interval"}<input class="input side" type="datetime-local" bind:value={startAt} />
+          {:else}<input class="input side" type="date" bind:value={startDate} />{/if}
+        </label>
+      {/if}
+      <NagSwitch bind:value={nag} />
+      <Row icon="moonFill" title="Ring in quiet hours" checked={quietExempt ?? exemptDefault} onchange={(on) => (quietExempt = on === exemptDefault ? null : on)} />
+      <div class="row">
+        <span class="row-icon"><Icon name="note" size="1.375rem" /></span>
+        <label class="row-title bell">Chime
+          <select class="input" value={chimeKey(chime)} onchange={(e) => (chime = chimes.find((c) => chimeKey(c.chime) === e.currentTarget.value)?.chime ?? null)}>
+            <option value="">Usual</option>
+            {#each chimes as c (chimeKey(c.chime))}<option value={chimeKey(c.chime)}>{c.label}</option>{/each}
+          </select>
+        </label>
+        {#if !isPhone}<button type="button" class="icon-btn" aria-label="Play" title="Play" onclick={() => api.playChime(chime)}><Icon name="play" size={20} /></button>{/if}
+      </div>
+      {#if writing}
+        <div class="row" transition:reveal><textarea class="input" aria-label="Notes" placeholder="Notes" bind:value={notes} rows="3"></textarea></div>
+      {:else}
+        <Row icon="edit" title="Notes" onclick={() => (writing = true)} />
+      {/if}
+    </div>
+    <SourceLink {notes} />
+  {/if}
 
   {#if error}<p class="error" role="alert">{error}</p>{/if}
 
   {#snippet footer()}
-    {#if item}
-      <button class="btn btn-quiet" onclick={remove} disabled={busy}><Icon name="archive" size={16} /> Archive</button>
-      <span class="spacer"></span>
-    {/if}
-    <button class="btn" onclick={() => (open = false)}>Cancel</button>
-    <button class="btn btn-primary" onclick={save} disabled={busy}>{busy ? "Saving…" : item ? "Save" : kind === "timer" && startTimer ? "Start timer" : "Add"}</button>
+    {#if item}<button class="btn btn-large" aria-label="Archive" title="Archive" onclick={remove} disabled={busy}><Icon name="archive" size={22} /></button>{/if}
+    <button class="btn btn-primary btn-large grow" onclick={save} disabled={busy}>{item ? "Save" : kind === "timer" && startTimer ? "Start" : "Add"}</button>
   {/snippet}
 </Modal>
 
 <style>
-  .group {
-    display: grid;
-    gap: 0.4rem;
-    padding: 0.4rem 0.8rem 0.7rem;
-    border-radius: var(--radius);
-    background: var(--bg-raised);
-    border: 1px solid var(--border);
-  }
-  .duration {
-    display: flex;
-    gap: 0.5rem;
-  }
-  .duration label {
-    display: flex;
-    align-items: center;
-    gap: 0.3rem;
-  }
-  .duration .input {
-    width: 4.5rem;
-  }
-  .inline {
-    display: flex;
-    gap: 0.4rem;
-    align-items: center;
-  }
-  .error {
-    margin: 0;
-    color: var(--ringing);
-  }
-  .spacer {
-    flex: 1;
-  }
-  em {
-    font-style: normal;
-  }
+  .grow { flex: 1; }
+  .side { flex: 1; width: auto; min-width: 0; margin-left: auto; padding-inline: 0.9rem; max-width: 13rem; }
+  .row .row-title { flex: none; }
+  .row .bell { flex: 1; display: flex; align-items: center; gap: 1rem; min-width: 0; }
+  .bell select { flex: 1; min-width: 0; padding-inline: 0.9rem; }
+  textarea { min-height: 5rem; }
+  .error { margin: 0; color: var(--ringing); }
 </style>

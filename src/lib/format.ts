@@ -103,6 +103,27 @@ export function ruleSummary(rule: Rule): string {
   }
 }
 
+/** Just how often, to follow a time: "weekdays", "every 2 weeks". */
+export function repeatLabel(rule: Rule): string {
+  switch (rule.kind) {
+    case "interval":
+      return ruleSummary(rule).toLowerCase();
+    case "daily":
+      return rule.every === 1 ? "daily" : `every ${rule.every} days`;
+    case "weekly": {
+      if (rule.every > 1) return `every ${rule.every} weeks`;
+      const days = [...rule.weekdays].sort((a, b) => a - b);
+      if (days.join() === "1,2,3,4,5") return "weekdays";
+      if (days.join() === "6,7") return "weekends";
+      return days.length === 7 ? "daily" : days.map((d) => WEEKDAYS[d - 1]).join(", ");
+    }
+    case "monthly":
+      return rule.every === 1 ? "monthly" : `every ${rule.every} months`;
+    case "yearly":
+      return "yearly";
+  }
+}
+
 export function nagSummary(nag: Nag): string {
   if (nag.mode === "once") return "Rings once";
   return nag.intervalMin === 1 ? "Nags every minute" : `Nags every ${nag.intervalMin} minutes`;

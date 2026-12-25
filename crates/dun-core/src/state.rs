@@ -142,6 +142,7 @@ fn apply_item(item: &mut Item, r: &Reg) -> bool {
         field::COMPLETION => set(&mut item.completion, r),
         field::SNOOZE => set(&mut item.snooze, r),
         field::DELETED => set(&mut item.deleted, r),
+        field::TRANSIENT => set(&mut item.transient, r),
         _ => true,
     }
 }

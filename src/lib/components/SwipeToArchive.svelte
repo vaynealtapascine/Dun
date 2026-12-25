@@ -201,16 +201,17 @@
 <style>
   .swipe {
     position: relative;
-    border-radius: var(--radius);
-    overflow: hidden;
+    border-radius: var(--swipe-radius, var(--radius));
   }
+  /* Clipped only while moving, so a resting card keeps its shadow. */
+  .open { overflow: hidden; }
   .behind {
     position: absolute;
     inset: 0;
     display: flex;
     justify-content: flex-end;
     background: var(--accent);
-    border-radius: var(--radius);
+    border-radius: inherit;
     opacity: 0;
     transition: background-color var(--dur) var(--ease-out), opacity var(--dur-fast) ease-out;
   }

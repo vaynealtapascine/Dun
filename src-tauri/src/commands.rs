@@ -170,8 +170,15 @@ pub fn timer_action<R: Runtime>(
         "pause" => e.pause_timer(now, &id),
         "resume" => e.resume_timer(now, &id),
         "reset" => e.reset_timer(now, &id),
+        "addMinute" => e.add_time(now, &id, dun_core::time::MINUTE),
         _ => Err(dun_core::actions::ActionError::NotATimer.into()),
     })
+}
+
+/// Gives a timer the whole monitor, or the window back.
+#[tauri::command]
+pub fn set_full_screen<R: Runtime>(window: tauri::WebviewWindow<R>, on: bool) -> CmdResult<()> {
+    window.set_fullscreen(on).map_err(|e| e.to_string())
 }
 
 #[tauri::command]

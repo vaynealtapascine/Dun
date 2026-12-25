@@ -135,6 +135,7 @@ pub fn parse(raw: &str) -> Result<Link, String> {
                     chime: None,
                     quiet_exempt: None,
                     start_timer: kind == "timer",
+                    transient: false,
                 }),
             }
         }

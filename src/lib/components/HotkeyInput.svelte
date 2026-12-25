@@ -62,21 +62,8 @@
     align-items: center;
     gap: 0.4rem;
   }
-  .keys {
-    min-width: 9rem;
-    min-height: 2.4rem;
-    padding: 0.4rem 0.8rem;
-    border-radius: var(--radius-sm);
-    border: 1px solid var(--border);
-    background: var(--bg-sunken);
-    font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
-    font-size: 0.9rem;
-    cursor: pointer;
-  }
-  .keys.recording {
-    border-color: var(--focus);
-    color: var(--focus);
-  }
+  .keys { min-width: 9rem; min-height: 2.75rem; padding: 0.4rem 1rem; border: 0; border-radius: var(--radius-sm); background: var(--bg-sunken); font-family: var(--font-label); font-weight: 500; font-size: 0.9375rem; cursor: pointer; }
+  .keys.recording { background: var(--accent); color: var(--accent-fg); }
   .small {
     min-height: 2rem;
     font-size: 0.85rem;

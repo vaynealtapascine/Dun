@@ -33,43 +33,18 @@
 </script>
 
 <Modal bind:open title="Join another PC">
-  <ol class="steps">
-    <li>On the other PC, open <strong>Settings → Sync → Pair a device</strong>.</li>
-    <li>Under “Can't scan?”, copy the link and paste it here.</li>
-  </ol>
-  <label class="field">
-    <span>Pairing link</span>
-    <input
-      class="input"
-      bind:value={invite}
-      placeholder="dun://pair?…"
-      onkeydown={(e) => e.key === "Enter" && join()}
-    />
-  </label>
-  <p class="muted note">Once paired, either PC can sync with the other, and everything paired with one reaches the other.</p>
+  <p class="how">On the other PC: Settings › Sync › Pair a device › Copy link</p>
+  <input class="name-field" aria-label="Pairing link" placeholder="Paste link" spellcheck="false" bind:value={invite} onkeydown={(e) => e.key === "Enter" && join()} />
   {#if error}<p class="error" role="alert">{error}</p>{/if}
 
   {#snippet footer()}
-    <button class="btn" onclick={() => (open = false)}>Cancel</button>
-    <button class="btn btn-primary" disabled={busy || !invite.trim()} onclick={join}>
-      {busy ? "Pairing…" : "Pair"}
-    </button>
+    <button class="btn btn-primary btn-large grow" disabled={busy || !invite.trim()} onclick={join}>{busy ? "Pairing…" : "Pair"}</button>
   {/snippet}
 </Modal>
 
 <style>
-  .steps {
-    margin: 0;
-    padding-left: 1.2rem;
-    display: grid;
-    gap: 0.2rem;
-  }
-  .note {
-    margin: 0;
-    font-size: 0.85rem;
-  }
-  .error {
-    margin: 0;
-    color: var(--ringing);
-  }
+  .how, .error { margin: 0; }
+  .how { color: var(--fg-muted); }
+  .grow { flex: 1; }
+  .error { color: var(--ringing); }
 </style>

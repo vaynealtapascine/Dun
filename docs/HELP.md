@@ -6,8 +6,8 @@ ignore is a notification that comes straight back.
 
 ## Adding things
 
-Type into the box at the top and Dun works out what you mean, showing a preview
-before you commit:
+Type what you want and Dun works out what you mean, showing a preview before you
+commit:
 
 | You type | You get |
 |---|---|
@@ -26,10 +26,22 @@ before you commit:
 
 A date with no time uses 9:00 by default. If a time has already passed today,
 Dun rolls it to tomorrow. Anything it can't place stays as the title, and
-**More…** opens the full form.
+**More** opens the full form.
 
-Open **Try a quick-add phrase** to fill the box with an example. It only fills the
-box; review the displayed date or duration before pressing Add.
+On the PC the box is at the top of the window. On a phone, tap **Add reminder** on
+the **Reminders** tab; the arrow beside it goes straight to the full form.
+
+## Timers
+
+- **Drag the New timer button** to the left for a quick one-off: let go at the
+  time you want, or on the ✕ to change your mind. A one-off disappears when it's
+  done. Give it a name (the pencil) to keep it.
+- **Tap New timer** for a named one, up to 9999 hours. The arrow beside it starts
+  a preset; **Edit** in that menu changes or adds one.
+- **Tap a running timer** to fill the screen, upright or sideways. The controls
+  step aside after three seconds and come back with a touch. The screen stays on
+  while it's open.
+- The clock with a plus adds a minute.
 
 ## Reminders from other apps
 
@@ -43,7 +55,7 @@ Dun. Arbor's item menu has **Remind me in Dun…** to pick a time. Reminders rem
 independent: finishing an Arbor item does not stop a Dun reminder. See
 [App connections](APP-API.md) for connection setup, retries and key rotation.
 
-On the PC, **Ctrl+Alt+N** (rebindable in Settings) opens a quick-add bar
+On the PC, **Ctrl+Alt+N** (change it in **Settings → This PC**) opens a quick-add bar
 wherever you are.
 
 ## When something rings
@@ -68,15 +80,14 @@ Pair them and they all show one list, syncing directly over your network —
 nothing goes to a server on the internet.
 
 1. On the PC: **Settings → Sync**, turn it on (Windows asks once for permission
-   to accept connections), then **Pair a device…**
-2. On the phone: **Settings → Sync with your PC**, and either scan the QR code
-   or paste the link shown under "Can't scan?".
+   to accept connections), then **Pair a device** and **Copy link**.
+2. On the phone: **Settings → Sync**, paste the link and tap **Pair**. The QR code
+   holds the same link.
 
 The code is good for five minutes and works once.
 
 **More than one PC.** Turn sync on on the second PC too, choose **Join another
-PC…**, and paste the link from the first PC's **Pair a device…** dialog (under
-"Can't scan?"). Either PC can then reach the other, and every PC passes
+PC**, and paste the link from the first PC's **Pair a device** window. Either PC can then reach the other, and every PC passes
 everything on, so a third PC only needs pairing with one that's already set up.
 The phone only needs pairing with one PC.
 
@@ -108,7 +119,7 @@ next nag.
   the window ends. Timers are exempt by default; any item can be set to ring
   anyway.
 - **Mute** for 15 minutes, an hour, or until tomorrow, from the tray or
-  Settings. The first alert still appears silently so nothing is lost, and mute
+  **Settings → Mute**. The first alert still appears silently so nothing is lost, and mute
   applies to both devices.
 - Each item can have **its own chime**, or use the default. On the PC you can
   import your own WAV, MP3 or OGG. On the phone the four bundled chimes are
@@ -120,12 +131,12 @@ next nag.
 
 ## Keeping Dun alive
 
-**Windows.** Dun starts at login (Settings) and lives in the tray. Closing the
+**Windows.** Dun starts at login (**Settings → This PC**) and lives in the tray. Closing the
 window hides it; **Quit** from the tray menu is the real exit. The tray icon
 shows a badge while something is ringing, and its tooltip says what's next.
 
-**Android.** Open **Settings** on the phone and work through *Ringing reliably*
-— it shows live status for each item:
+**Android.** If something could stop Dun ringing, **Settings** says so at the top;
+tap **Fix**. The same list is always at **Settings → Alerts → Ringing**:
 
 - **Notifications** must be allowed, or Dun can't tell you anything.
 - **Alarm volume** must be above zero to hear timers. Dun never raises it for you.
@@ -145,8 +156,8 @@ shows a badge while something is ringing, and its tooltip says what's next.
 
 New builds reach the phone through the PC, over the same connection your
 reminders use. Put the APK in the PC's `updates` folder (see
-[RELEASE.md](RELEASE.md)) and the phone offers it in **Settings**, under
-syncing. Tapping it downloads the file and hands it to Android, which asks
+[RELEASE.md](RELEASE.md)) and the phone offers it in **Settings →
+Sync**. **Install** downloads the file and hands it to Android, which asks
 before it installs anything.
 
 ## Countdowns
@@ -155,32 +166,34 @@ The **Countdowns** tab counts the time until a date, or since one: a trip, a
 birthday, a deadline, how long since you quit something. Countdowns never ring;
 they just keep count, and they sync to your other devices like everything else.
 
-Tap **+** to add one, or tap a countdown to change it. The preview at the top of
-the sheet shows each change as you make it.
+**Tap one to fill the screen**, upright or sideways, for a screenshot or just to
+look at:
+
+- Swipe, or use the four dots, to change its look: a flower, a poster, one shape
+  for every day left, or a horizon. Each countdown remembers its own, on this
+  device. Its icon and color carry through.
+- The controls step aside after a few seconds and come back with a touch.
+- **Share** on the phone sends it as a picture; **Copy** on the PC puts the picture
+  on the clipboard.
+- The pencil opens the countdown to change it. So does pressing and holding (or
+  right-clicking) it in the list.
+
+**Add countdown** makes a new one. The preview at the top shows each change as you
+make it. **Style** has the icon (pick one or type any emoji), color, fill, size and
+units.
 
 - **Repeats** every week, month or year. A month that is too short uses its
-  last day, and Feb 29 falls on Feb 28 in other years.
-- Choose **Every year (anniversary)** and enter the original **Start date**.
-  Enable **Show total duration since the start date** to see the full elapsed
-  duration alongside the anniversary count. The total uses your enabled units
-  and keeps growing across repeats; before the start date it says **Not started
-  yet**. This option also works for weekly and monthly repeats.
-- **Count**: **Automatic** counts down until the date and up once it has
-  passed. A repeat counts down to the next one. **Down to it** and **Up from it**
-  pick a direction; on a repeat, **Up from it** counts from the latest one.
+  last day, and Feb 29 falls on Feb 28 in other years. For a birthday or an
+  anniversary, enter the original date: Dun can then number it (**66th**), show
+  the total time since that date, and show progress to the next one.
+- By itself, a countdown counts down until the date and up once it has passed; a
+  repeat counts down to the next one. You can also fix the direction.
 - **Count the date itself as day 1**, for streaks.
-- **Detail** lets you enable each unit separately, from years to seconds, or
-  choose a preset. Skipped units fold into the next enabled unit: years, months
-  and days without weeks shows the remaining days after whole months; "Days"
-  alone can read "412 days". Keep at least one unit enabled. Without a set time,
-  a date counts from midnight; units below a day only matter with a time or
-  when you want it ticking.
-- **Size** (large, card or compact), **icon** (pick one or type any emoji),
-  **color** (a swatch or any color), **fill** (solid, soft or outline), and
-  short or long unit labels.
-- For repeats, an ordinal (**66th**) and a progress bar to the next one.
-- **Pin to the top** to keep one first. Otherwise, upcoming dates come first,
-  soonest first, then past dates, the most recent first.
+- Choose which units to show, from years to seconds. A unit you leave out folds
+  into the next one shown: "Days" alone can read "412 days". Without a set time,
+  a date counts from midnight.
+- **Pin** one to keep it first. Otherwise, upcoming dates come first, soonest
+  first, then past dates, the most recent first.
 
 ## History, undo and backups
 
@@ -189,7 +202,7 @@ had never been done; Restart runs a timer again from the top.
 
 Swipe an item left and tap **Archive**, or swipe all the way across to archive
 it in one go. On desktop you can drag a row with the mouse or swipe sideways
-with two fingers on a touchpad, or open its **…** actions (right-click).
+with two fingers on a touchpad, or open its actions (right-click, or press and hold).
 Archiving stops its alerts and syncs to the other device. Use
 **Undo** immediately, or **Settings → History → Archived → Restore** later. Restoring an
 overdue item can make it ring again. Previously deleted items also appear here.

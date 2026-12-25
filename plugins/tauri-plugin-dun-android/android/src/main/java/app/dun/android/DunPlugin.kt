@@ -4,14 +4,17 @@ import android.Manifest
 import android.app.Activity
 import android.app.AlarmManager
 import android.app.NotificationManager
+import android.content.ClipData
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.PowerManager
 import android.provider.Settings
+import android.util.Base64
 import android.content.res.Configuration
 import android.view.View
+import android.view.WindowManager
 import android.webkit.WebView
 import androidx.activity.ComponentActivity
 import androidx.activity.result.ActivityResultLauncher
@@ -20,6 +23,7 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import app.tauri.annotation.Command
 import app.tauri.annotation.TauriPlugin
 import app.tauri.plugin.Invoke
@@ -33,6 +37,8 @@ class DunPlugin(private val activity: Activity) : Plugin(activity) {
 
     private var notificationPermission: ActivityResultLauncher<String>? = null
     private var askedForExactAlarms = false
+    private var fullScreen = false
+    private var cutoutMode = 0
 
     override fun load(webView: WebView) {
         Channels.ensure(activity)
@@ -90,11 +96,16 @@ class DunPlugin(private val activity: Activity) : Plugin(activity) {
         val night = activity.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK ==
             Configuration.UI_MODE_NIGHT_YES
         // Matches the page background so the padded strip isn't a white band.
-        webView.setBackgroundColor(if (night) 0xFF141416.toInt() else 0xFFF4F4F2.toInt())
+        webView.setBackgroundColor(if (night) 0xFF171615.toInt() else 0xFFFBF3E5.toInt())
         // The listener goes on the activity's content view: Tauri's own layout
         // sits between it and the web view and would otherwise swallow them.
         val content: View = activity.findViewById(android.R.id.content)
         ViewCompat.setOnApplyWindowInsetsListener(content) { view: View, insets: WindowInsetsCompat ->
+            if (fullScreen) {
+                // Nothing to keep clear of but the cutout, which the page is told about.
+                view.setPadding(0, 0, 0, 0)
+                return@setOnApplyWindowInsetsListener insets
+            }
             val bars = insets.getInsets(
                 WindowInsetsCompat.Type.systemBars() or
                     WindowInsetsCompat.Type.displayCutout() or
@@ -104,6 +115,69 @@ class DunPlugin(private val activity: Activity) : Plugin(activity) {
             WindowInsetsCompat.CONSUMED
         }
         ViewCompat.requestApplyInsets(content)
+    }
+
+    /** Back with nothing left to close: off to the background, as Android does for a launcher app. */
+    @Command
+    fun leaveApp(invoke: Invoke) {
+        activity.runOnUiThread {
+            activity.moveTaskToBack(true)
+            invoke.resolve()
+        }
+    }
+
+    /** A timer filling the screen: no system bars, and the screen stays on. */
+    @Command
+    fun setFullScreen(invoke: Invoke) {
+        val on = JSONObject(invoke.getRawArgs()).optBoolean("on")
+        activity.runOnUiThread {
+            val window = activity.window
+            if (on != fullScreen && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                val attributes = window.attributes
+                if (on) cutoutMode = attributes.layoutInDisplayCutoutMode
+                attributes.layoutInDisplayCutoutMode =
+                    if (on) WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES else cutoutMode
+                window.attributes = attributes
+            }
+            fullScreen = on
+            val bars = WindowInsetsControllerCompat(window, window.decorView)
+            if (on) {
+                window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                bars.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                bars.hide(WindowInsetsCompat.Type.systemBars())
+            } else {
+                window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                bars.show(WindowInsetsCompat.Type.systemBars())
+            }
+            ViewCompat.requestApplyInsets(activity.findViewById(android.R.id.content))
+            invoke.resolve()
+        }
+    }
+
+    /**
+     * Shares a PNG through Android's share sheet. It waits in the cache, under
+     * one name, so a new picture replaces the last and nothing piles up.
+     */
+    @Command
+    fun sharePicture(invoke: Invoke) {
+        try {
+            val png = Base64.decode(JSONObject(invoke.getRawArgs()).getString("png"), Base64.DEFAULT)
+            val ctx = activity.applicationContext
+            val file = java.io.File(java.io.File(ctx.cacheDir, "shared").apply { mkdirs() }, "countdown.png")
+            file.writeBytes(png)
+            val uri = androidx.core.content.FileProvider.getUriForFile(ctx, "${ctx.packageName}.fileprovider", file)
+            val send = Intent(Intent.ACTION_SEND).apply {
+                type = "image/png"
+                putExtra(Intent.EXTRA_STREAM, uri)
+                // The sheet's preview reads the picture through the clip.
+                clipData = ClipData.newRawUri(null, uri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            activity.startActivity(Intent.createChooser(send, null))
+            invoke.resolve()
+        } catch (e: Exception) {
+            invoke.reject("Couldn't share the picture: $e")
+        }
     }
 
     /** In-app path: Rust already computed the plan; carry it out like a receiver would. */

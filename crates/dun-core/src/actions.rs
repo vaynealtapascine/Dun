@@ -18,6 +18,8 @@ use crate::store::{NewHistory, NewWrite};
 use crate::sync::{field, Entity, HistoryKind, HistoryRow};
 use crate::time::{TimeZone, Timestamp};
 
+/// Longest time a timer can be pushed out to: 9999:59:59, as the app shows it.
+pub const MAX_TIMER_MS: i64 = (10_000 * 3600 - 1) * 1000;
 /// Longest snooze a button or the app can set.
 pub const MAX_SNOOZE_MIN: u32 = 24 * 60;
 
@@ -89,6 +91,9 @@ pub struct ItemDraft {
     /// Timers only: start counting down immediately.
     #[serde(default)]
     pub start_timer: bool,
+    /// Timers only: a one-off that isn't kept once it has finished.
+    #[serde(default)]
+    pub transient: bool,
 }
 
 /// Validates a draft exactly as saving would and returns when it would next
@@ -183,6 +188,9 @@ pub fn create_item(
             TimerState::Idle
         };
         c.item(id, field::TIMER, timer);
+        if draft.transient {
+            c.item(id, field::TRANSIENT, true);
+        }
     }
     c.item(id, field::SCHEDULE, &draft.schedule);
     Ok(c)
@@ -202,6 +210,10 @@ pub fn update_item(
 
     if item.title != draft.title.trim() {
         c.item(id, field::TITLE, draft.title.trim());
+        // Naming a one-off is how you keep it.
+        if item.transient {
+            c.item(id, field::TRANSIENT, false);
+        }
     }
     if item.notes != draft.notes {
         c.item(id, field::NOTES, &draft.notes);
@@ -493,6 +505,25 @@ pub fn resume_timer(state: &State, now: Timestamp, id: &str) -> Result<Change> {
     Ok(c)
 }
 
+/// Gives a timer that hasn't gone off yet more time, up to [`MAX_TIMER_MS`].
+pub fn add_time(state: &State, now: Timestamp, id: &str, ms: i64) -> Result<Change> {
+    let item = live(state, id)?;
+    timer_duration(item)?;
+    let longer = |left: i64| left.saturating_add(ms).min(MAX_TIMER_MS).max(left);
+    let timer = match item.timer {
+        TimerState::Running { end_at } if end_at > now => TimerState::Running {
+            end_at: now.plus(longer(end_at.since(now))),
+        },
+        TimerState::Paused { remaining_ms } => TimerState::Paused {
+            remaining_ms: longer(remaining_ms),
+        },
+        _ => return Ok(Change::default()),
+    };
+    let mut c = Change::default();
+    c.item(id, field::TIMER, timer);
+    Ok(c)
+}
+
 /// Stops a timer without completing it.
 pub fn reset_timer(state: &State, id: &str) -> Result<Change> {
     let item = live(state, id)?;
@@ -618,6 +649,7 @@ pub fn start_preset(
             chime: preset.chime.clone(),
             quiet_exempt: None,
             start_timer: true,
+            transient: false,
         },
     )
 }
@@ -914,6 +946,7 @@ mod tests {
             chime: None,
             quiet_exempt: None,
             start_timer: false,
+            transient: false,
         }
     }
 
@@ -1161,6 +1194,80 @@ mod tests {
         assert!(pause_timer(&s, resumed_at.plus(31 * MINUTE), "a")
             .unwrap()
             .is_empty());
+    }
+
+    #[test]
+    fn adding_time_moves_the_end_of_a_running_or_paused_timer() {
+        let now = at(date(2026, 9, 16).at(9, 0, 0, 0));
+        let mut s = created(timer("Eggs", 7, true), now);
+        let later = now.plus(2 * MINUTE);
+        let c = add_time(&s, later, "a", MINUTE).unwrap();
+        apply(&mut s, &c, later);
+        assert_eq!(
+            s.items["a"].timer,
+            TimerState::Running {
+                end_at: now.plus(8 * MINUTE)
+            }
+        );
+
+        let c = pause_timer(&s, later, "a").unwrap();
+        apply(&mut s, &c, later);
+        let c = add_time(&s, later, "a", MINUTE).unwrap();
+        apply(&mut s, &c, later);
+        assert_eq!(
+            s.items["a"].timer,
+            TimerState::Paused {
+                remaining_ms: 7 * MINUTE
+            }
+        );
+        let c = add_time(&s, later, "a", i64::MAX).unwrap();
+        apply(&mut s, &c, later);
+        assert_eq!(
+            s.items["a"].timer,
+            TimerState::Paused {
+                remaining_ms: MAX_TIMER_MS
+            }
+        );
+
+        // Nothing to add to once it has gone off, or before it starts.
+        let rung = created(timer("Tea", 4, true), now);
+        assert!(add_time(&rung, now.plus(4 * MINUTE), "a", MINUTE)
+            .unwrap()
+            .is_empty());
+        let idle = created(timer("Tea", 4, false), now);
+        assert!(add_time(&idle, now, "a", MINUTE).unwrap().is_empty());
+        assert_eq!(
+            add_time(&created(reminder("x", now), now), now, "a", MINUTE),
+            Err(ActionError::NotATimer)
+        );
+    }
+
+    #[test]
+    fn naming_a_one_off_keeps_it() {
+        let now = at(date(2026, 9, 16).at(9, 0, 0, 0));
+        let one_off = ItemDraft {
+            transient: true,
+            ..timer("45m timer", 45, true)
+        };
+        let mut s = created(one_off.clone(), now);
+        assert!(s.items["a"].transient);
+
+        // Any other edit leaves it a one-off.
+        let noted = ItemDraft {
+            notes: "for the oven".into(),
+            ..one_off.clone()
+        };
+        let c = update_item(&s, now, "a", noted).unwrap();
+        apply(&mut s, &c, now);
+        assert!(s.items["a"].transient);
+
+        let named = ItemDraft {
+            title: "Bread".into(),
+            ..one_off
+        };
+        let c = update_item(&s, now, "a", named).unwrap();
+        apply(&mut s, &c, now);
+        assert!(!s.items["a"].transient);
     }
 
     #[test]

@@ -1,7 +1,8 @@
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { api, errorText } from "../api/commands";
+import { timerLabel } from "../duration";
 import { isDesktop } from "../platform";
-import type { ItemView, LocalSettings, Snapshot } from "../api/types";
+import type { ItemView, LocalSettings, Preset, Snapshot } from "../api/types";
 
 /** Stand-in so shared views that read device settings still render on Android. */
 const PHONE_LOCAL: LocalSettings = {
@@ -29,26 +30,53 @@ class AppStore {
   now = $state(Date.now());
   #noticeTimer: ReturnType<typeof setTimeout> | undefined;
 
-  notify(message: string) {
-    this.noticeUndo = null;
+  /** Offering an undo keeps the message up long enough to reach for it. */
+  notify(message: string, undo: (() => Promise<void>) | null = null) {
+    this.noticeUndo = undo;
     this.notice = message;
     clearTimeout(this.#noticeTimer);
-    this.#noticeTimer = setTimeout(() => (this.notice = null), 2500);
+    this.#noticeTimer = setTimeout(() => {
+      this.notice = null;
+      this.noticeUndo = null;
+    }, undo ? 8000 : 2500);
+  }
+
+  readonly presets = $derived([...(this.snapshot?.presets ?? [])].filter((p) => !p.deleted).sort((a, b) => a.order - b.order));
+  #starting = new Set<string>();
+
+  async startPreset(preset: Preset) {
+    // A double tap is one timer.
+    if (this.#starting.has(preset.id)) return;
+    this.#starting.add(preset.id);
+    await this.run(() => api.startPreset(preset.id));
+    this.#starting.delete(preset.id);
+  }
+
+  /** Marks the ringing (or snoozed) timer done, with a way back. */
+  async doneTimer(item: ItemView) {
+    const occurrence = item.status.kind === "due" ? item.status.occurrence : null;
+    await this.run(async () => {
+      await api.done(item.id, occurrence);
+      const [last] = await api.history(item.id, null, 1);
+      const undo = last?.kind === "done" ? () => api.undo(last.id).then(() => this.#clearNotice()) : null;
+      this.notify(`${timerLabel(item)} done`, undo);
+    });
+  }
+
+  #clearNotice() {
+    clearTimeout(this.#noticeTimer);
+    this.notice = null;
+    this.noticeUndo = null;
   }
 
   async archive(item: ItemView): Promise<boolean> {
     try {
       await api.deleteItem(item.id);
-      this.notify(`Archived “${item.title}”`);
-      clearTimeout(this.#noticeTimer);
-      this.noticeUndo = async () => {
+      // A one-off is simply gone; anything else waits in the archive.
+      this.notify(item.transient ? `${timerLabel(item)} cancelled` : `Archived “${item.title}”`, async () => {
         await api.deleteItem(item.id, false);
-        this.notify(`Restored “${item.title}”`);
-      };
-      this.#noticeTimer = setTimeout(() => {
-        this.notice = null;
-        this.noticeUndo = null;
-      }, 8000);
+        this.#clearNotice();
+      });
       return true;
     } catch (e) {
       this.error = errorText(e);

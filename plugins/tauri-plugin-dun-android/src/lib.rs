@@ -76,6 +76,24 @@ impl<R: Runtime> DunAndroid<R> {
             .map(|_| ())
     }
 
+    /// Hides the system bars and keeps the screen on, or puts both back.
+    pub fn set_full_screen(&self, on: bool) -> Result<()> {
+        self.run::<serde_json::Value>("setFullScreen", &serde_json::json!({ "on": on }))
+            .map(|_| ())
+    }
+
+    /// Puts the app in the background, keeping it as it is.
+    pub fn leave_app(&self) -> Result<()> {
+        self.run::<serde_json::Value>("leaveApp", &serde_json::json!({}))
+            .map(|_| ())
+    }
+
+    /// Opens the share sheet with a PNG, given as base64.
+    pub fn share_picture(&self, png: &str) -> Result<()> {
+        self.run::<serde_json::Value>("sharePicture", &serde_json::json!({ "png": png }))
+            .map(|_| ())
+    }
+
     #[cfg(target_os = "android")]
     fn run<T: DeserializeOwned>(&self, command: &str, payload: &serde_json::Value) -> Result<T> {
         Ok(self.handle.run_mobile_plugin(command, payload.clone())?)

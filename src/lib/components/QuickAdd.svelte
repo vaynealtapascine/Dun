@@ -7,6 +7,7 @@
   import { nagSummary, ruleSummary, when } from "../format";
   import { parseQuickAdd, timerAsReminder, type Parsed } from "../quickadd/parse";
   import { app } from "../stores/app.svelte";
+  import Cookie from "./Cookie.svelte";
   import Icon from "./Icon.svelte";
 
   let {
@@ -14,7 +15,9 @@
     onadded,
     onescape,
     autofocus = false,
-    placeholder = "Add… e.g. Tea in 4m",
+    placeholder = "Tea in 4m",
+    hint,
+    sheet = false,
   }: {
     /** Open the full form with what was typed so far. */
     onmore: (draft: Partial<ItemDraft>) => void;
@@ -22,6 +25,10 @@
     onescape?: () => void;
     autofocus?: boolean;
     placeholder?: string;
+    /** The shortcut that gets here, shown while the box is empty. */
+    hint?: string;
+    /** Laid out for a phone's bottom sheet: a preview card and big buttons. */
+    sheet?: boolean;
   } = $props();
 
   const TAG_COLORS = ["#3cb371", "#3a86ff", "#f08c2e", "#8a63d2", "#e0483e", "#2fa4c9"];
@@ -32,12 +39,6 @@
   let previewError = $state<string | null>(null);
   let busy = $state(false);
   let input: HTMLInputElement | undefined = $state();
-
-  function example(phrase: string) {
-    text = phrase;
-    asReminder = false;
-    input?.focus();
-  }
 
   export function focus() {
     input?.focus();
@@ -114,6 +115,22 @@
       .join(""),
   );
 
+  /**
+   * The words Dun took as time or tag, to show them in color as they're typed:
+   * whatever isn't part of the name.
+   */
+  const pieces = $derived.by(() => {
+    const name = (parsed?.title ?? text).split(/\s+/).filter(Boolean);
+    let i = 0;
+    return text.split(/(\s+)/).map((word) => {
+      if (/^\s*$/.test(word)) return { word, name: true };
+      const mine = word === name[i];
+      if (mine) i++;
+      return { word, name: mine };
+    });
+  });
+  let shift = $state(0);
+
   async function resolveTag(p: Parsed): Promise<string | null> {
     if (!p.unknownTag || !app.snapshot) return p.tagId;
     // "#garden" for a tag that doesn't exist yet creates it.
@@ -144,6 +161,27 @@
   }
 </script>
 
+{#if sheet}
+  <div class="field-row big">
+    <div class="echo" aria-hidden="true"><span style:transform="translateX({-shift}px)">{#each pieces as p, i (i)}{#if p.name}{p.word}{:else}<mark>{p.word}</mark>{/if}{/each}</span></div>
+    <!-- svelte-ignore a11y_autofocus -->
+    <input bind:this={input} bind:value={text} {placeholder} autofocus enterkeyhint="done" aria-label="Quick add" aria-describedby="quick-preview" disabled={busy}
+      onscroll={(e) => (shift = e.currentTarget.scrollLeft)} oninput={(e) => { asReminder = false; shift = e.currentTarget.scrollLeft; }}
+      onkeydown={(e) => { if (e.key === "Enter") { e.preventDefault(); void submit(false); } }} />
+  </div>
+  <div id="quick-preview" class="card-preview" aria-live="polite">
+    <span class="badge"><Cookie points={8} /><span><Icon name={isTimer ? "hourglass" : "bellFill"} size="1.625rem" /></span></span>
+    <span class="words">
+      <span class="name">{parsed?.title || "…"}</span>
+      {#if previewError}<span class="error">{previewError}</span>{:else if detail}<span>{detail.replace(/^ · (Reminder · )?/, "")}</span>{/if}
+      {#if parsed?.schedule?.kind === "timer" || asReminder}<button class="link" onclick={() => (asReminder = !asReminder)}>{isTimer ? "Reminder instead" : "Timer instead"}</button>{/if}
+    </span>
+  </div>
+  <div class="buttons">
+    <button class="btn btn-large" disabled={busy} onclick={() => (parsed?.title ? submit(true) : onmore({}))}>More</button>
+    <button class="btn btn-primary btn-large" disabled={busy || !parsed?.title} onclick={() => submit(false)}>Add</button>
+  </div>
+{:else}
 <div class="quick">
   <div class="field-row">
     <Icon name="plus" size={18} />
@@ -170,6 +208,8 @@
     {#if parsed?.title}
       <button class="btn btn-primary" disabled={busy} onclick={() => submit(false)} aria-label="Add item" in:scale={{ start: 0.9, duration: ms(160), easing: easeOut }}>Add</button>
       <button class="btn btn-quiet more" onclick={() => submit(true)} title="Open the full form (Shift+Enter)" in:fade={{ duration: ms(160) }}>More</button>
+    {:else if hint}
+      <kbd aria-hidden="true">{hint}</kbd>
     {/if}
   </div>
   <div id="quick-preview" class="preview" aria-live="polite">
@@ -189,50 +229,50 @@
       {/if}
     {/if}
   </div>
-  <details class="examples">
-    <summary>Try a quick-add phrase</summary>
-    <div class="example-buttons">
-      {#each ["Tea in 4m", "Pay rent tomorrow 9am", "Meds every day at 9am"] as phrase (phrase)}
-        <button type="button" class="btn btn-quiet" disabled={busy} onclick={() => example(phrase)}>{phrase}</button>
-      {/each}
-    </div>
-    <p class="muted">Review the time below the box, then press Add. Use More for notes and extra options.</p>
-  </details>
 </div>
+{/if}
 
 <style>
+  .big { position: relative; padding: 0 1.25rem; border-radius: 1.375rem; outline: 2px solid var(--fg); outline-offset: -2px; }
+  .big input, .echo { min-height: 3.75rem; font-size: 1.125rem; letter-spacing: 0; }
+  /* The typed text is drawn underneath, in two colors; the field keeps the caret. */
+  .big input { position: relative; padding: 0; }
+  .big input:not(:placeholder-shown) { color: transparent; }
+  .echo { position: absolute; inset: 0 1.25rem; display: flex; align-items: center; overflow: hidden; color: var(--fg); pointer-events: none; }
+  .echo span { white-space: pre; }
+  mark { background: none; color: var(--accent); }
+  .card-preview { display: flex; align-items: center; gap: 0.875rem; min-height: 6.5rem; padding: 0.75rem 1.25rem 0.75rem 1rem; border-radius: 1.625rem; background: var(--bg-raised); }
+  .badge { position: relative; flex: none; width: 3.375rem; height: 3.375rem; color: var(--container); }
+  .badge > span { position: absolute; inset: 0; display: grid; place-items: center; color: var(--accent); }
+  .words { display: grid; flex: 1; justify-items: end; min-width: 0; gap: 0.15rem; text-align: right; font-size: 0.8125rem; }
+  .words > span { max-width: 100%; overflow-wrap: anywhere; }
+  .name { color: var(--accent); font-size: 1.125rem; }
+  .buttons { display: flex; gap: 0.375rem; }
+  .buttons .btn-primary { flex: 1; }
   .quick {
     display: grid;
     gap: 0.3rem;
   }
-  .examples { font-size: 0.8rem; color: var(--fg-muted); padding: 0 0.5rem; }
-  .examples summary { cursor: pointer; width: fit-content; }
-  .example-buttons { display: flex; flex-wrap: wrap; gap: 0.3rem; margin-top: 0.4rem; }
-  .example-buttons button { font-size: 0.8rem; }
-  .examples p { margin: 0.35rem 0; }
   .field-row {
     display: flex;
     align-items: center;
     gap: 0.5rem;
-    padding: 0 0.4rem 0 0.8rem;
+    padding: 0 0.375rem 0 1rem;
     border-radius: var(--radius);
-    background: var(--bg-raised);
-    border: 1px solid var(--border);
+    background: var(--bg-sunken);
     color: var(--fg-muted);
   }
-  .field-row { transition: border-color var(--dur-fast) ease-out; }
-  .field-row:focus-within {
-    border-color: var(--focus);
-  }
+  .field-row:focus-within { outline: 2px solid var(--focus); outline-offset: -2px; }
   input {
     flex: 1;
     min-width: 0;
-    min-height: max(var(--hit), 2.6rem);
+    min-height: max(var(--hit), 3.25rem);
     border: none;
     outline: none;
     background: transparent;
     color: var(--fg);
   }
+  kbd { flex: none; padding: 0 0.7rem; color: var(--fg-muted); font-family: var(--font-label); font-size: 0.8125rem; }
   .more {
     min-height: 1.9rem;
     padding: 0.2rem 0.7rem;

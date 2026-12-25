@@ -65,12 +65,8 @@ impl IntegrationHub {
     }
 
     fn item(&self, id: &str) -> ApiResult<Json<serde_json::Value>> {
-        self.items(true)["items"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .find(|item| item["id"].as_str() == Some(id))
-            .cloned()
+        self.core
+            .item_json(id)
             .map(Json)
             .ok_or_else(|| fail(StatusCode::NOT_FOUND, "Item not found"))
     }
@@ -379,6 +375,7 @@ impl Request {
             chime: None,
             quiet_exempt: None,
             start_timer: timer,
+            transient: false,
         })
     }
 }

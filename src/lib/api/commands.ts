@@ -15,6 +15,8 @@ import type {
   SyncStatus,
 } from "./types";
 
+export type TimerAction = "start" | "pause" | "resume" | "reset" | "addMinute";
+
 export const api = {
   snapshot: () => invoke<Snapshot>("get_snapshot"),
 
@@ -31,7 +33,15 @@ export const api = {
   history: (itemId?: string | null, before?: Ms | null, limit = 100) =>
     invoke<HistoryRow[]>("get_history", { itemId: itemId ?? null, before: before ?? null, limit }),
 
-  timer: (id: string, action: "start" | "pause" | "resume" | "reset") => invoke<void>("timer_action", { id, action }),
+  timer: (id: string, action: TimerAction) => invoke<void>("timer_action", { id, action }),
+
+  /** Desktop: the window takes the monitor. Android: no system bars, and the screen stays on. */
+  /** Android: steps into the background, as Back does with nothing left to close. */
+  leaveApp: () => invoke<void>("leave_app"),
+  setFullScreen: (on: boolean) => invoke<void>("set_full_screen", { on }),
+
+  /** Android only: hands a PNG to the system's share sheet. */
+  sharePicture: (png: string) => invoke<void>("share_picture", { png }),
 
   savePreset: (id: string | null, draft: PresetDraft) => invoke<string>("save_preset", { id, draft }),
   deletePreset: (id: string) => invoke<void>("delete_preset", { id }),

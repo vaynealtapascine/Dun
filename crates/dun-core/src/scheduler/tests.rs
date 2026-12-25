@@ -87,6 +87,7 @@ fn reminder(title: &str, due: Timestamp) -> ItemDraft {
         chime: None,
         quiet_exempt: None,
         start_timer: false,
+        transient: false,
     }
 }
 

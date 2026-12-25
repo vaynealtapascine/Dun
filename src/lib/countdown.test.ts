@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Countdown, CountdownDisplay } from "./api/types";
-import { DEFAULT_DISPLAY, displayUnits, readCountdown, readingText, sortCountdowns, splitSpan, visibleParts } from "./countdown";
+import { countedTitle, dateCaption, DEFAULT_DISPLAY, displayUnits, isToday, readCountdown, readingText, sortCountdowns, splitSpan, tally, visibleParts } from "./countdown";
 
 // The test zone is UTC (see vitest.config.ts), so local and ISO times agree.
 const at = (iso: string) => Date.parse(`${iso}Z`);
@@ -211,5 +211,43 @@ describe("sortCountdowns", () => {
       countdown({ id: "pin", date: "2019-01-01", pinned: true }),
     ];
     expect(sortCountdowns(list, now).map((e) => e.countdown.id)).toEqual(["pin", "soon", "far", "recent", "old"]);
+  });
+});
+
+describe("what a countdown says about itself", () => {
+  const read = (c: Countdown, now: string) => readCountdown(c, at(now));
+
+  it("counts the birthday, or the time around", () => {
+    const mum = countdown({ title: "Mum's birthday", date: "1966-12-25", repeat: "yearly", display: { showOrdinal: true } });
+    expect(countedTitle(mum, read(mum, "2026-12-01T00:00:00"))).toBe("Mum's 60th birthday");
+    const fair = { ...mum, title: "Book fair" };
+    expect(countedTitle(fair, read(fair, "2026-12-01T00:00:00"))).toBe("Book fair · 60th");
+    const once = countdown({ title: "Mum's birthday", display: { showOrdinal: true } });
+    expect(countedTitle(once, read(once, "2026-12-01T00:00:00"))).toBe("Mum's birthday");
+  });
+
+  it("is today only on the day, and not when that day is day 1", () => {
+    const c = countdown();
+    expect(isToday(c, read(c, "2026-12-24T12:00:00"))).toBe(false);
+    expect(isToday(c, read(c, "2026-12-25T12:00:00"))).toBe(true);
+    const since = countdown({ direction: "since", display: { countFirstDay: true } });
+    expect(isToday(since, read(since, "2026-12-25T12:00:00"))).toBe(false);
+  });
+
+  it("captions with the date, the year when it isn't this one, and since", () => {
+    const caption = (c: Countdown, now: string) => dateCaption(c, read(c, now), at(now));
+    expect(caption(countdown(), "2026-12-01T00:00:00")).toBe("Fri, Dec 25");
+    expect(caption(countdown({ date: "2027-02-13" }), "2026-12-01T00:00:00")).toBe("Sat, Feb 13 2027");
+    expect(caption(countdown({ date: "2026-10-01" }), "2026-12-01T00:00:00")).toBe("since Thu, Oct 1");
+    expect(caption(countdown({ display: { showDate: false } }), "2026-12-01T00:00:00")).toBe("");
+  });
+
+  it("tallies hours, days, weeks or months, never none and never thousands", () => {
+    const count = (date: string, now: string) => { const c = countdown({ date }); return tally(read(c, now), at(now)); };
+    expect(count("2026-12-25", "2026-12-24T18:30:00")).toBe(1);
+    expect(count("2026-12-25", "2026-12-01T09:00:00")).toBe(24);
+    expect(count("2026-12-25", "2026-12-25T00:00:00")).toBe(1);
+    expect(count("2036-12-25", "2026-12-25T00:00:00")).toBe(Math.floor(3653 / 7));
+    expect(count("2066-12-25", "2026-12-25T00:00:00")).toBe(Math.floor(14610 / 30.44));
   });
 });

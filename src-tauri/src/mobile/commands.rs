@@ -175,8 +175,31 @@ pub fn timer_action<R: Runtime>(app: AppHandle<R>, id: String, action: String) -
         "pause" => e.pause_timer(now, &id),
         "resume" => e.resume_timer(now, &id),
         "reset" => e.reset_timer(now, &id),
+        "addMinute" => e.add_time(now, &id, dun_core::time::MINUTE),
         _ => Err(dun_core::actions::ActionError::NotATimer.into()),
     })
+}
+
+/// Hides Android's bars and keeps the screen on while a timer fills it.
+#[tauri::command]
+pub fn set_full_screen<R: Runtime>(app: AppHandle<R>, on: bool) -> CmdResult<()> {
+    app.dun_android()
+        .set_full_screen(on)
+        .map_err(|e| e.to_string())
+}
+
+/// Back, with nothing left to close.
+#[tauri::command]
+pub fn leave_app<R: Runtime>(app: AppHandle<R>) -> CmdResult<()> {
+    app.dun_android().leave_app().map_err(|e| e.to_string())
+}
+
+/// Hands a picture of a countdown to Android's share sheet.
+#[tauri::command]
+pub fn share_picture<R: Runtime>(app: AppHandle<R>, png: String) -> CmdResult<()> {
+    app.dun_android()
+        .share_picture(&png)
+        .map_err(|e| e.to_string())
 }
 
 #[tauri::command]

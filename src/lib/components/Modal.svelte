@@ -1,6 +1,8 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
+  import { onBack } from "../back";
   import { ms } from "../motion";
+  import { phoneLayout } from "../platform";
   import { Velocity } from "../swipe";
   import Icon from "./Icon.svelte";
 
@@ -9,7 +11,15 @@
     title,
     children,
     footer,
-  }: { open?: boolean; title: string; children: Snippet; footer?: Snippet } = $props();
+    bare = false,
+  }: {
+    open?: boolean;
+    title: string;
+    children: Snippet;
+    footer?: Snippet;
+    /** What's inside speaks for itself: no visible title or Close button. */
+    bare?: boolean;
+  } = $props();
 
   let dialog: HTMLDialogElement | undefined = $state();
   let sheet: HTMLDivElement | undefined = $state();
@@ -36,6 +46,10 @@
     } else {
       shown = false;
     }
+  });
+
+  $effect(() => {
+    if (open) return onBack(() => (open = false));
   });
 
   /*
@@ -103,15 +117,19 @@
   }}
 >
   {#if shown}
-    <div class="sheet" class:dragging bind:this={sheet} style:--drag="{Math.max(drag, -12)}px">
+    <!-- Focus lands on the sheet itself, so a phone's keyboard waits to be asked. -->
+    <!-- svelte-ignore a11y_autofocus -->
+    <div class="sheet" class:dragging class:bare bind:this={sheet} tabindex="-1" autofocus={phoneLayout} style:--drag="{Math.max(drag, -12)}px">
       <!-- Dragging the header down is a touch shortcut; Close and Escape do the same. -->
       <!-- svelte-ignore a11y_no_static_element_interactions -->
       <header {onpointerdown} {onpointermove} {onpointerup} onpointercancel={() => { dragging = false; drag = 0; }}>
         <span class="handle" aria-hidden="true"></span>
-        <h2>{title}</h2>
-        <button class="icon-btn" onclick={() => (open = false)} aria-label="Close">
-          <Icon name="close" />
-        </button>
+        {#if !bare}
+          <h2>{title}</h2>
+          <button class="icon-btn" onclick={() => (open = false)} aria-label="Close">
+            <Icon name="close" />
+          </button>
+        {/if}
       </header>
       <div class="body">{@render children()}</div>
       {#if footer}
@@ -132,7 +150,7 @@
     overflow: visible;
   }
   dialog::backdrop {
-    background: rgba(0, 0, 0, 0.35);
+    background: var(--scrim);
     animation: backdrop-in var(--dur) ease-out;
   }
   dialog.closing::backdrop {
@@ -144,9 +162,9 @@
     flex-direction: column;
     max-height: calc(100dvh - 1.5rem);
     background: var(--bg);
-    border-radius: var(--radius);
-    box-shadow: var(--shadow);
-    border: 1px solid var(--border);
+    border-radius: 28px;
+    outline: none;
+    box-shadow: var(--shadow-float);
     animation: sheet-in var(--dur) var(--ease-out);
   }
   .closing .sheet {
@@ -158,15 +176,16 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 0.75rem 0.75rem 0.25rem 1.1rem;
+    padding: 0.9rem 0.9rem 0.25rem 1.4rem;
   }
+  .bare header { padding: 0; min-height: 1.375rem; }
   .handle { display: none; }
   h2 {
     margin: 0;
-    font-size: 1.1rem;
+    font-size: 1.25rem;
   }
   .body {
-    padding: 0.5rem 1.1rem 1rem;
+    padding: 0.5rem 1.4rem 1.4rem;
     overflow-y: auto;
     overscroll-behavior: contain;
     display: grid;
@@ -178,8 +197,7 @@
     display: flex;
     gap: 0.5rem;
     justify-content: flex-end;
-    padding: 0.75rem 1.1rem;
-    border-top: 1px solid var(--border);
+    padding: 0.5rem 1.4rem 1.4rem;
   }
   @keyframes backdrop-in { from { opacity: 0; } }
   @keyframes sheet-in { from { opacity: 0; transform: translateY(8px) scale(0.97); } }
@@ -196,8 +214,7 @@
     .sheet {
       max-height: calc(100dvh - 2.5rem);
       padding-bottom: env(safe-area-inset-bottom);
-      border-width: 1px 0 0;
-      border-radius: 14px 14px 0 0;
+      border-radius: 40px 40px 0 0;
       transform: translateY(var(--drag));
       transition: transform var(--dur-slow) var(--ease-out);
       animation-name: sheet-up;
@@ -210,7 +227,7 @@
       transition: transform 200ms var(--ease-in-out);
     }
     header {
-      padding-top: 1.1rem;
+      padding-top: 1.6rem;
       touch-action: none;
       cursor: grab;
     }
@@ -218,17 +235,16 @@
     .handle {
       display: block;
       position: absolute;
-      top: 0.45rem;
+      top: 0.75rem;
       left: 50%;
-      width: 2.25rem;
-      height: 0.25rem;
-      margin-left: -1.125rem;
-      border-radius: 999px;
-      background: var(--fg-faint);
-      opacity: 0.6;
+      width: 36px;
+      height: 5px;
+      margin-left: -18px;
+      border-radius: 3px;
+      background: var(--soft);
     }
-    .body { padding-inline: 0.85rem; }
-    footer { padding: 0.65rem 0.85rem; }
+    .bare header { padding: 0; min-height: 1.95rem; }
+    .bare .body { padding-top: 0; }
   }
   @keyframes sheet-up { from { transform: translateY(100%); } }
 </style>

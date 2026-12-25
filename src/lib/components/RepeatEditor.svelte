@@ -1,40 +1,45 @@
 <script lang="ts">
+  import { untrack } from "svelte";
   import type { Rule } from "../api/types";
   import { toCivilTime, toTimeInput } from "../dates";
-  import { ruleSummary } from "../format";
   import Icon from "./Icon.svelte";
 
   let { rule = $bindable() }: { rule: Rule } = $props();
 
-  type Kind = "minutes" | "hours" | "daily" | "weekly" | "monthly" | "yearly";
+  type Kind = "daily" | "weekly" | "monthly" | "yearly" | "days" | "weeks" | "months" | "hours" | "minutes";
   const KINDS: [Kind, string][] = [
-    ["daily", "Daily"],
-    ["weekly", "Weekly"],
-    ["monthly", "Monthly"],
-    ["yearly", "Yearly"],
-    ["hours", "Every few hours"],
-    ["minutes", "Every few minutes"],
+    ["daily", "Every day"], ["weekly", "Every week"], ["monthly", "Every month"], ["yearly", "Every year"],
+    ["minutes", "Every few minutes"], ["hours", "Every few hours"], ["days", "Every few days"], ["weeks", "Every few weeks"], ["months", "Every few months"],
   ];
-  const WEEKDAYS = ["M", "T", "W", "T", "F", "S", "S"];
-  const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  const FEW = { daily: "days", weekly: "weeks", monthly: "months" } as const;
+  const ONE: Partial<Record<Kind, "daily" | "weekly" | "monthly">> = { days: "daily", weeks: "weekly", months: "monthly" };
+  const WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+  const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 
-  const kind = $derived<Kind>(rule.kind === "interval" ? rule.unit : rule.kind);
-  const times = $derived(rule.kind === "interval" ? [] : rule.times);
+  /** Choosing "every few" keeps its number box even while the number is 1. */
+  let few = $state(untrack(() => "every" in rule && rule.every > 1));
+  const kind = $derived<Kind>(rule.kind === "interval" ? rule.unit : rule.kind !== "yearly" && (few || rule.every > 1) ? FEW[rule.kind] : rule.kind);
+  const every = $derived(rule.kind === "interval" || (rule.kind !== "yearly" && kind !== rule.kind) ? rule.every : null);
 
   function setKind(k: Kind) {
-    const keep = rule.kind === "interval" ? ["09:00:00"] : rule.times;
-    const every = "every" in rule ? rule.every : 1;
+    const times = rule.kind === "interval" ? ["09:00:00"] : rule.times;
     const today = new Date();
-    rule =
-      k === "minutes" || k === "hours"
-        ? { kind: "interval", every: k === "minutes" ? 30 : 2, unit: k }
-        : k === "daily"
-          ? { kind: "daily", every, times: keep }
-          : k === "weekly"
-            ? { kind: "weekly", every, weekdays: [((today.getDay() + 6) % 7) + 1], times: keep }
-            : k === "monthly"
-              ? { kind: "monthly", every, day: today.getDate(), times: keep }
-              : { kind: "yearly", month: today.getMonth() + 1, day: today.getDate(), times: keep };
+    if (k === "minutes" || k === "hours") {
+      rule = { kind: "interval", every: k === "minutes" ? 30 : 2, unit: k };
+      return;
+    }
+    few = k in ONE;
+    const base = ONE[k] ?? (k as "daily" | "weekly" | "monthly" | "yearly");
+    const n = few ? 2 : 1;
+    rule = base === "daily" ? { kind: "daily", every: n, times }
+      : base === "weekly" ? { kind: "weekly", every: n, weekdays: rule.kind === "weekly" ? rule.weekdays : [((today.getDay() + 6) % 7) + 1], times }
+      : base === "monthly" ? { kind: "monthly", every: n, day: rule.kind === "monthly" || rule.kind === "yearly" ? rule.day : today.getDate(), times }
+      : { kind: "yearly", month: today.getMonth() + 1, day: rule.kind === "monthly" ? rule.day : today.getDate(), times };
+  }
+
+  function setEvery(n: number) {
+    if (rule.kind === "yearly") return;
+    rule = { ...rule, every: Math.max(1, Math.round(n) || 1) };
   }
 
   function setTimes(next: string[]) {
@@ -43,192 +48,78 @@
 
   function toggleDay(day: number) {
     if (rule.kind !== "weekly") return;
-    const has = rule.weekdays.includes(day);
-    const weekdays = has ? rule.weekdays.filter((d) => d !== day) : [...rule.weekdays, day].sort((a, b) => a - b);
-    rule = { ...rule, weekdays };
+    const on = rule.weekdays.includes(day);
+    if (on && rule.weekdays.length === 1) return;
+    rule = { ...rule, weekdays: on ? rule.weekdays.filter((d) => d !== day) : [...rule.weekdays, day].sort((a, b) => a - b) };
+  }
+
+  function setDay(day: number) {
+    if (rule.kind === "monthly" || rule.kind === "yearly") rule = { ...rule, day: Math.min(31, Math.max(1, Math.round(day) || 1)) };
   }
 </script>
 
-<div class="editor">
-  <label class="field">
-    <span>Repeats</span>
-    <select class="input" value={kind} onchange={(e) => setKind(e.currentTarget.value as Kind)}>
-      {#each KINDS as [k, label] (k)}
-        <option value={k}>{label}</option>
-      {/each}
+<div class:pair={every !== null}>
+  <label class="icon-field"><Icon name="repeatFill" size={22} /><span class="sr-only">Repeats</span>
+    <select value={kind} onchange={(e) => setKind(e.currentTarget.value as Kind)}>
+      {#each KINDS as [k, label] (k)}<option value={k}>{label}</option>{/each}
     </select>
   </label>
-
-  {#if rule.kind === "interval"}
-    <label class="field">
-      <span>Every</span>
-      <div class="inline">
-        <input
-          class="input num"
-          type="number"
-          min="1"
-          max={rule.unit === "minutes" ? 10000 : 1000}
-          value={rule.every}
-          oninput={(e) => rule.kind === "interval" && (rule = { ...rule, every: Number(e.currentTarget.value) || 1 })}
-        />
-        <span class="muted">{rule.unit}</span>
-      </div>
-    </label>
-  {:else if rule.kind !== "yearly"}
-    <label class="field">
-      <span>Every</span>
-      <div class="inline">
-        <input
-          class="input num"
-          type="number"
-          min="1"
-          value={rule.every}
-          oninput={(e) => rule.kind !== "interval" && rule.kind !== "yearly" && (rule = { ...rule, every: Number(e.currentTarget.value) || 1 })}
-        />
-        <span class="muted">{rule.kind === "daily" ? "days" : rule.kind === "weekly" ? "weeks" : "months"}</span>
-      </div>
+  {#if every !== null}
+    <label class="icon-field number"><span class="sr-only">How many {kind}</span>
+      <input type="number" inputmode="numeric" min="1" max={rule.kind === "interval" ? (rule.unit === "minutes" ? 10000 : 1000) : undefined} value={every} oninput={(e) => setEvery(Number(e.currentTarget.value))} /><span class="unit">{kind}</span>
     </label>
   {/if}
-
-  {#if rule.kind === "weekly"}
-    <div class="field">
-      <span>On</span>
-      <div class="days">
-        {#each WEEKDAYS as label, i (i)}
-          <button
-            type="button"
-            class="day"
-            aria-pressed={rule.weekdays.includes(i + 1)}
-            aria-label={["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"][i]}
-            onclick={() => toggleDay(i + 1)}>{label}</button
-          >
-        {/each}
-        <button type="button" class="btn btn-quiet small" onclick={() => rule.kind === "weekly" && (rule = { ...rule, weekdays: [1, 2, 3, 4, 5] })}>Weekdays</button>
-      </div>
-    </div>
-  {:else if rule.kind === "monthly"}
-    <label class="field">
-      <span>On day</span>
-      <input
-        class="input num"
-        type="number"
-        min="1"
-        max="31"
-        value={rule.day}
-        oninput={(e) => rule.kind === "monthly" && (rule = { ...rule, day: Math.min(31, Math.max(1, Number(e.currentTarget.value) || 1)) })}
-      />
-    </label>
-  {:else if rule.kind === "yearly"}
-    <div class="field">
-      <span>On</span>
-      <div class="inline">
-        <select
-          class="input"
-          value={rule.month}
-          onchange={(e) => rule.kind === "yearly" && (rule = { ...rule, month: Number(e.currentTarget.value) })}
-        >
-          {#each MONTHS as m, i (m)}
-            <option value={i + 1}>{m}</option>
-          {/each}
-        </select>
-        <input
-          class="input num"
-          type="number"
-          min="1"
-          max="31"
-          value={rule.day}
-          oninput={(e) => rule.kind === "yearly" && (rule = { ...rule, day: Number(e.currentTarget.value) || 1 })}
-        />
-      </div>
-    </div>
-  {/if}
-
-  {#if rule.kind !== "interval"}
-    <div class="field">
-      <span>At</span>
-      <div class="times">
-        {#each times as t, i (i)}
-          <div class="time">
-            <input
-              class="input"
-              type="time"
-              value={toTimeInput(t)}
-              onchange={(e) => setTimes(times.map((x, j) => (j === i ? toCivilTime(e.currentTarget.value) : x)))}
-            />
-            {#if times.length > 1}
-              <button type="button" class="icon-btn" aria-label="Remove time" onclick={() => setTimes(times.filter((_, j) => j !== i))}>
-                <Icon name="close" size={16} />
-              </button>
-            {/if}
-          </div>
-        {/each}
-        {#if times.length < 24}
-          <button type="button" class="btn btn-quiet small" onclick={() => setTimes([...times, times.at(-1) ?? "09:00:00"])}>
-            <Icon name="plus" size={14} /> Add time
-          </button>
-        {/if}
-      </div>
-    </div>
-  {/if}
-
-  <p class="summary muted">{ruleSummary(rule)}</p>
 </div>
 
+{#if rule.kind === "weekly"}
+  <div class="days" role="group" aria-label="Days">
+    {#each WEEKDAYS as label, i (label)}
+      <button type="button" aria-pressed={rule.weekdays.includes(i + 1)} aria-label={label} onclick={() => toggleDay(i + 1)}>{label[0]}</button>
+    {/each}
+  </div>
+{:else if rule.kind === "monthly"}
+  <label class="icon-field number"><Icon name="event" size={22} /><span class="unit">Day</span>
+    <input type="number" inputmode="numeric" min="1" max="31" value={rule.day} onchange={(e) => setDay(Number(e.currentTarget.value))} />
+  </label>
+{:else if rule.kind === "yearly"}
+  <div class="pair">
+    <label class="icon-field"><Icon name="event" size={22} /><span class="sr-only">Month</span>
+      <select value={rule.month} onchange={(e) => rule.kind === "yearly" && (rule = { ...rule, month: Number(e.currentTarget.value) })}>
+        {#each MONTHS as m, i (m)}<option value={i + 1}>{m}</option>{/each}
+      </select>
+    </label>
+    <label class="icon-field number"><span class="sr-only">Day</span>
+      <input type="number" inputmode="numeric" min="1" max="31" value={rule.day} onchange={(e) => setDay(Number(e.currentTarget.value))} />
+    </label>
+  </div>
+{/if}
+
+{#if rule.kind !== "interval"}
+  {@const times = rule.times}
+  <div class="chip-set" role="group" aria-label="Times">
+    {#each times as t, i (i)}
+      <span class="time">
+        {#if times.length > 1}<button type="button" aria-label="Remove this time" onclick={() => setTimes(times.filter((_, j) => j !== i))}><Icon name="close" size={18} /></button>{/if}
+        <input type="time" aria-label="Time" value={toTimeInput(t)} onchange={(e) => e.currentTarget.value && setTimes(times.map((x, j) => (j === i ? toCivilTime(e.currentTarget.value) : x)))} />
+      </span>
+    {/each}
+    {#if times.length < 24}<button type="button" class="chip" onclick={() => setTimes([...times, times.at(-1) ?? "09:00:00"])}><Icon name="plus" size={18} /> Add time</button>{/if}
+  </div>
+{/if}
+
 <style>
-  .editor {
-    display: grid;
-    gap: 0.7rem;
-    padding: 0.8rem;
-    border-radius: var(--radius);
-    background: var(--bg-sunken);
+  .number { padding-left: 1.25rem; }
+  .unit { flex: none; padding-right: 1.1rem; color: var(--fg); }
+  .number .unit:not(:last-child) { padding-right: 0; }
+  .number input { font-variant-numeric: tabular-nums; }
+  .days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 3px; }
+  .days button {
+    height: 3rem; padding: 0; border: 0; border-radius: 10px; background: var(--container); color: var(--on-container); cursor: pointer;
+    font-family: var(--font-label); font-size: 1rem; font-weight: 500; transition: border-radius var(--dur) var(--spring), background-color var(--dur) ease-out, color var(--dur) ease-out;
   }
-  .inline {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-  }
-  .num {
-    width: 6rem;
-  }
-  .days {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.3rem;
-    align-items: center;
-  }
-  .day {
-    width: 2.2rem;
-    height: 2.2rem;
-    border-radius: 999px;
-    border: 1px solid var(--border);
-    background: var(--bg-raised);
-    cursor: pointer;
-  }
-  .day[aria-pressed="true"] {
-    background: var(--accent);
-    border-color: var(--accent);
-    color: var(--accent-fg);
-    font-weight: 600;
-  }
-  .times {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.4rem;
-    align-items: center;
-  }
-  .time {
-    display: flex;
-    align-items: center;
-  }
-  .time .input {
-    width: 8rem;
-  }
-  .small {
-    min-height: 2rem;
-    font-size: 0.85rem;
-  }
-  .summary {
-    margin: 0;
-    font-size: 0.85rem;
-  }
+  .days button[aria-pressed="true"] { border-radius: 1.5rem; background: var(--accent); color: var(--accent-fg); }
+  .time { display: inline-flex; align-items: center; min-height: 2.5rem; padding: 0 0.5rem 0 0.9rem; border-radius: 1.25rem; background: var(--accent); color: var(--accent-fg); }
+  .time button { display: grid; place-items: center; width: 2rem; height: 2.5rem; margin-left: -0.6rem; padding: 0; border: 0; background: none; cursor: pointer; }
+  .time input { min-height: 2.5rem; padding: 0; border: 0; border-radius: 6px; background: none; font-family: var(--font-label); font-size: 0.9375rem; font-weight: 500; }
+  .time input::-webkit-calendar-picker-indicator { margin-left: 0.2rem; filter: invert(1) brightness(1.6); opacity: 0.8; }
 </style>

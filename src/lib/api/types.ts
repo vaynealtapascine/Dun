@@ -61,6 +61,7 @@ export type ItemView = {
   completion: Completion;
   snooze: Snooze | null;
   deleted: boolean;
+  transient: boolean;
   kind: ItemKind;
   quietExempt: boolean;
   status: StatusView;
@@ -217,6 +218,8 @@ export type ItemDraft = {
   chime: ChimeRef | null;
   quietExempt: boolean | null;
   startTimer: boolean;
+  /** Timers only: a one-off, gone once it is over unless it gets a name. */
+  transient?: boolean;
 };
 
 export type PresetDraft = {

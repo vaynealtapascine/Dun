@@ -106,7 +106,7 @@ adb logcat -s DunNative DunReceiver DunPlugin PlanExecutor
 ### Updates over the network
 
 Build an APK whose version is *ahead* of the phone's, drop it in the PC's
-`updates` folder as `dun-<version>.apk`, and open Settings on the phone: the
+`updates` folder as `dun-<version>.apk`, and open Settings → Sync on the phone: the
 offer should name that version and its size. Tapping through downloads it,
 hashes it, and opens Android's installer. Afterwards the offer must be gone —
 a phone on the same version is never offered it again, which is the part
@@ -145,6 +145,14 @@ after reconnecting.
 - Done, Snooze, Reset, Archive, and a quiet scheduler plan must cancel any
   playing chime. App mute, PC handoff, blocked notifications, a disabled timer
   channel, and a channel with no sound must not start audible playback.
+- Full screen, on a real phone: fill the screen with a timer and with a countdown,
+  turn the phone, leave with the Back gesture, and check that Settings pages step
+  back one at a time. Back must also close whatever is on top first: every sheet and
+  form, the long-press menu, the presets menu and search. Only with nothing open does
+  it leave the app, which must return as it was. Share a countdown to another app; the picture must match the
+  screen, emoji included. On Windows, Copy must paste into another program.
+- The browser preview shows the phone's own pages at `/?phone`, `/?phone=unpaired`
+  and `/?phone=update`, with an Android user agent.
 - DND is a separate matrix: allow alarms in the active mode; ordinary reminder
   notifications still follow their notification channel and ringer settings.
 

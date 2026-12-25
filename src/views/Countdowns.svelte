@@ -5,8 +5,9 @@
   import { ms, reorder, rowIn, rowOut } from "../lib/motion";
   import { fade } from "svelte/transition";
   import CountdownCard from "../lib/components/CountdownCard.svelte";
+  import Empty from "../lib/components/Empty.svelte";
 
-  let { query = "", onedit }: { query?: string; onedit: (c: Countdown) => void } = $props();
+  let { query = "", onedit, onshow }: { query?: string; onedit: (c: Countdown) => void; onshow: (c: Countdown) => void } = $props();
 
   const entries = $derived(
     sortCountdowns(
@@ -17,36 +18,22 @@
 </script>
 
 {#if entries.length === 0}
-  <div class="empty" in:fade={{ duration: ms(200) }}>
-    {#if query}
-      <p class="big">No matching countdowns.</p>
-    {:else}
-      <p class="big">Count the days to anything.</p>
-      <p class="muted">Birthdays, trips, deadlines, or how long since something started. Add one with the + button.</p>
-    {/if}
-  </div>
+  {#if query}
+    <p class="none muted" in:fade={{ duration: ms(200) }}>No matching countdowns</p>
+  {:else}
+    <Empty icon="calendarFill" text="Birthdays, trips, days since you quit" />
+  {/if}
 {:else}
   <div class="list" role="list">
     {#each entries as { countdown, reading } (countdown.id)}
       <div role="listitem" animate:reorder in:rowIn out:rowOut>
-        <CountdownCard {countdown} {reading} {onedit} />
+        <CountdownCard {countdown} {reading} {onedit} {onshow} />
       </div>
     {/each}
   </div>
 {/if}
 
 <style>
-  .list {
-    display: grid;
-    gap: 0.5rem;
-  }
-  .empty {
-    text-align: center;
-    padding: 4rem 1rem;
-  }
-  .big {
-    font-size: 1.1rem;
-    font-weight: 600;
-    margin-bottom: 0.2rem;
-  }
+  .list { display: grid; gap: var(--list-gap, 0.375rem); }
+  .none { padding: 4rem 1rem; text-align: center; }
 </style>

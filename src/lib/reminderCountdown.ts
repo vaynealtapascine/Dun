@@ -119,13 +119,23 @@ export function splitReminderCountdown(from: number, to: number): ReminderCountd
 }
 
 /**
- * Split the `YYy MMm DDd HH:MM:SS` readout where its first nonzero digit
- * begins. Everything before it, including padding zeros, suffixes and colons,
- * is leading filler; an all-zero readout keeps its seconds legible.
+ * What a reminder's clock says: "05:57:00", "8d 23:57:00", or "1y 2mo 8d" when
+ * the hours no longer matter. Zeros before the first real digit are `leading`,
+ * to be shown quietly; with nothing left at all the seconds stay legible.
  */
 export function splitReminderReadout(value: ReminderCountdown): { leading: string; rest: string } {
-  const readout = `${pad(value.years)}y ${pad(value.months)}m ${pad(value.days)}d ${value.clock}`;
-  const first = readout.search(/[1-9]/);
-  const split = first < 0 ? readout.length - 2 : first;
-  return { leading: readout.slice(0, split), rest: readout.slice(split) };
+  if (value.years || value.months) {
+    const parts: [number, string][] = [[value.years, "y"], [value.months, "mo"], [value.days, "d"]];
+    return { leading: "", rest: parts.filter(([n]) => n > 0).map(([n, unit]) => `${n}${unit}`).join(" ") };
+  }
+  if (value.days) return { leading: "", rest: `${value.days}d ${value.clock}` };
+  const first = value.clock.search(/[1-9]/);
+  const split = first < 0 ? value.clock.length - 2 : first;
+  return { leading: value.clock.slice(0, split), rest: value.clock.slice(split) };
+}
+
+/** The same for a reminder that's ringing, without the quiet zeros: "3:00", "0:20". */
+export function overdueReadout(value: ReminderCountdown): string {
+  const { leading, rest } = splitReminderReadout(value);
+  return rest.length < 4 && leading ? `${leading}${rest}`.slice(-4) : rest;
 }

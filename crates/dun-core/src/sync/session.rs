@@ -243,6 +243,7 @@ mod tests {
             chime: None,
             quiet_exempt: None,
             start_timer: false,
+            transient: false,
         }
     }
 

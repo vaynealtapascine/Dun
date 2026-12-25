@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dayLabel, nagSummary, ordinal, relative, ruleSummary, when } from "./format";
+import { dayLabel, nagSummary, repeatLabel, ordinal, relative, ruleSummary, when } from "./format";
 
 // vitest.config pins TZ=UTC, so local time is UTC here.
 const at = (iso: string) => Date.parse(`${iso}Z`);
@@ -60,6 +60,15 @@ describe("summaries", () => {
     );
     expect(ruleSummary({ kind: "monthly", every: 1, day: 1, times: [nine] })).toMatch(/^Monthly on the 1st at/);
     expect(ruleSummary({ kind: "yearly", month: 3, day: 3, times: [nine] })).toMatch(/^Every year on Mar 3 at/);
+  });
+
+  it("says how often in a word or two", () => {
+    const times = ["09:00:00"];
+    expect(repeatLabel({ kind: "daily", every: 1, times })).toBe("daily");
+    expect(repeatLabel({ kind: "weekly", every: 1, weekdays: [5, 1, 2, 3, 4], times })).toBe("weekdays");
+    expect(repeatLabel({ kind: "weekly", every: 1, weekdays: [3, 1], times })).toBe("Mon, Wed");
+    expect(repeatLabel({ kind: "weekly", every: 2, weekdays: [1], times })).toBe("every 2 weeks");
+    expect(repeatLabel({ kind: "interval", every: 2, unit: "hours" })).toBe("every 2 hours");
   });
 
   it("nag", () => {

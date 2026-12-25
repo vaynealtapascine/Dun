@@ -1,11 +1,10 @@
 import type { ItemView, Tag } from "./api/types";
 import { dayDiff } from "./format";
 
-export type GroupKey = "ringing" | "overdue" | "today" | "tomorrow" | "later";
+export type GroupKey = "ringing" | "today" | "tomorrow" | "later";
 
 export const GROUP_TITLES: Record<GroupKey, string> = {
   ringing: "Ringing",
-  overdue: "Overdue",
   today: "Today",
   tomorrow: "Tomorrow",
   later: "Later",
@@ -26,19 +25,19 @@ export function sortTime(item: ItemView): number {
 }
 
 /**
- * Reminders tab groups. Ringing: due and alerting. Overdue: due but quiet for
- * now (snoozed, or held for quiet hours, mute or the phone). Upcoming items
- * fall into Today / Tomorrow / Later by local date. Timers and finished items
+ * Reminders tab groups. Ringing: due and alerting. Due but quiet for now
+ * (snoozed, or held for quiet hours, mute or the phone) is still today's
+ * business. Upcoming items fall into Today / Tomorrow / Later by local date. Timers and finished items
  * are left out.
  */
 export function groupReminders(items: ItemView[], now: number): Group[] {
-  const buckets: Record<GroupKey, ItemView[]> = { ringing: [], overdue: [], today: [], tomorrow: [], later: [] };
+  const buckets: Record<GroupKey, ItemView[]> = { ringing: [], today: [], tomorrow: [], later: [] };
   for (const item of items) {
     if (item.kind === "timer") continue;
     const s = item.status;
     if (s.kind === "due") {
       const quiet = s.snoozed || item.ring?.held != null;
-      buckets[quiet ? "overdue" : "ringing"].push(item);
+      buckets[quiet ? "today" : "ringing"].push(item);
     } else if (s.kind === "upcoming") {
       const diff = dayDiff(s.at, now);
       buckets[diff <= 0 ? "today" : diff === 1 ? "tomorrow" : "later"].push(item);
